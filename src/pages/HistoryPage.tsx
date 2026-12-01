@@ -1723,6 +1723,7 @@ function HistoryExerciseAccordion({
   exercise: WorkoutHistoryExercise
   sets: WorkoutHistorySet[]
 }) {
+  const { t } = useLanguage()
   const metrics = exercise.exerciseSnapshot.trackingMetrics
   const [expanded, setExpanded] = useState(false)
   const panelId = `history-exercise-panel-${exercise.id}`
@@ -1760,18 +1761,26 @@ function HistoryExerciseAccordion({
             <div className="history-set-log">
               {orderedSets.map((set, index) => {
                 const previous = index > 0 ? orderedSets[index - 1] : null
-                const rest = previous
-                  ? restBetweenSets(
-                      previous,
-                      exercise.exerciseSnapshot.defaultRestSeconds ?? null,
-                    )
-                  : null
+                const rest =
+                  previous && previous.restElapsedSeconds === undefined
+                    ? restBetweenSets(
+                        previous,
+                        exercise.exerciseSnapshot.defaultRestSeconds ?? null,
+                      )
+                    : null
                 return (
                   <div className="history-set-log-item" key={set.id}>
                     {rest && hasRestBetweenSets(rest) ? (
                       <HistorySetRest rest={rest} />
                     ) : null}
                     <HistorySetRow metrics={metrics} set={set} />
+                    {set.restElapsedSeconds !== undefined ? (
+                      <HistorySetRestLabel
+                        label={t('Rested {time} after this set', {
+                          time: formatDuration(set.restElapsedSeconds),
+                        })}
+                      />
+                    ) : null}
                   </div>
                 )
               })}
@@ -1794,6 +1803,10 @@ function HistorySetRest({
   const label = t('{time} between sets', {
     time: formatDuration(rest.plannedSeconds ?? 0),
   })
+  return <HistorySetRestLabel label={label} />
+}
+
+function HistorySetRestLabel({ label }: { label: string }) {
   return (
     <p className="history-set-rest" aria-label={label}>
       <Timer aria-hidden="true" size={13} />

@@ -47,7 +47,7 @@ import type {
   WorkoutSet,
 } from '@shared-types/app'
 
-export const DATABASE_SCHEMA_VERSION = 23
+export const DATABASE_SCHEMA_VERSION = 24
 export const BACKUP_SCHEMA_VERSION = 1
 export const DATABASE_NAME = 'training-log'
 
@@ -1535,6 +1535,20 @@ export class TrainingLogDatabase extends Dexie {
       await tx
         .table<AppMetadata>('appMetadata')
         .update('app', { databaseSchemaVersion: DATABASE_SCHEMA_VERSION })
+    })
+    this.version(24).upgrade(async (tx) => {
+      await Promise.all(
+        ['programTemplates', 'activeProgramCycles', 'workouts'].map((name) =>
+          tx
+            .table(name)
+            .filter((record) => record.trackRirEverySet === true)
+            .modify({ trackRirEverySet: false }),
+        ),
+      )
+      await tx.table<AppMetadata>('appMetadata').update('app', {
+        databaseSchemaVersion: DATABASE_SCHEMA_VERSION,
+        updatedAt: new Date().toISOString(),
+      })
     })
   }
 }

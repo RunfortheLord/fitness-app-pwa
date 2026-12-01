@@ -2374,13 +2374,7 @@ describe('TrainingPage', () => {
     expect(
       screen.getByRole('region', { name: 'Exercises' }),
     ).toBeInTheDocument()
-    await waitFor(() =>
-      expect(scrollIntoViewMock).toHaveBeenCalledWith({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'nearest',
-      }),
-    )
+    expect(scrollIntoViewMock).not.toHaveBeenCalled()
     const tabList = rendered.container.querySelector('.exercise-tab-list')
     expect(tabList).not.toBeNull()
     Object.defineProperties(tabList as HTMLElement, {
@@ -2389,13 +2383,17 @@ describe('TrainingPage', () => {
       scrollWidth: { configurable: true, value: 440 },
     })
     fireEvent.scroll(tabList as HTMLElement)
-    expect(screen.getByRole('region', { name: 'Exercises' })).toHaveClass(
-      'can-scroll-right',
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Exercises' })).toHaveClass(
+        'can-scroll-right',
+      ),
     )
     ;(tabList as HTMLElement).scrollLeft = 220
     fireEvent.scroll(tabList as HTMLElement)
-    expect(screen.getByRole('region', { name: 'Exercises' })).toHaveClass(
-      'can-scroll-left',
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Exercises' })).toHaveClass(
+        'can-scroll-left',
+      ),
     )
     expect(
       screen.getByRole('button', {

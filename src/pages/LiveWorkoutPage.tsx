@@ -52,7 +52,9 @@ import { useLanguage } from '@components/languageContextValue'
 import type { LiveWorkoutNumericKeypadMode } from '@domain/liveWorkoutKeypad'
 import {
   getRestTimerRemainingSeconds,
+  startRestCountdown,
   updateRestTimerDuration,
+  workoutSetRestSeconds,
 } from '@domain/restTimer'
 import { DEFAULT_TIMER_SOUND_ID, preloadTimerSound } from '@domain/timerSounds'
 import { buildSetMetricPropagationUpdates } from '@domain/setPropagation'
@@ -288,11 +290,18 @@ function LiveWorkoutPageContent() {
     const activeTab = list?.querySelector<HTMLElement>(
       `[data-exercise-id="${activeExerciseId}"]`,
     )
-    activeTab?.scrollIntoView?.({
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-      block: 'nearest',
-      inline: 'nearest',
-    })
+    if (!list || !activeTab) return
+    const tabBounds = activeTab.getBoundingClientRect()
+    const listBounds = list.getBoundingClientRect()
+    const offset =
+      tabBounds.left < listBounds.left
+        ? tabBounds.left - listBounds.left
+        : Math.max(0, tabBounds.right - listBounds.right)
+    if (offset)
+      list.scrollBy?.({
+        left: offset,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      })
   }, [activeExerciseId])
 
   useEffect(() => {
@@ -446,27 +455,31 @@ function LiveWorkoutPageContent() {
 
   function addSetAndShowImmediately(workoutExerciseId: string) {
     run(
-      workoutRepository.addSet(workoutExerciseId).then((added) => {
-        setState((current) => {
-          if (current.status !== 'ready') {
-            return current
-          }
-          const currentSets = current.setsByExercise[workoutExerciseId] ?? []
-          if (currentSets.some((set) => set.id === added.id)) {
-            return current
-          }
-          return {
-            ...current,
-            setsByExercise: {
-              ...current.setsByExercise,
-              [workoutExerciseId]: [...currentSets, added].sort(
-                (left, right) => left.setNumber - right.setNumber,
-              ),
-            },
-          }
-        })
-        return added
-      }),
+      trackOptimisticMutation(
+        runAfterPendingWorkoutMutations(() =>
+          workoutRepository.addSet(workoutExerciseId),
+        ).then((added) => {
+          setState((current) => {
+            if (current.status !== 'ready') {
+              return current
+            }
+            const currentSets = current.setsByExercise[workoutExerciseId] ?? []
+            if (currentSets.some((set) => set.id === added.id)) {
+              return current
+            }
+            return {
+              ...current,
+              setsByExercise: {
+                ...current.setsByExercise,
+                [workoutExerciseId]: [...currentSets, added].sort(
+                  (left, right) => left.setNumber - right.setNumber,
+                ),
+              },
+            }
+          })
+          return added
+        }),
+      ),
     )
   }
 
@@ -646,12 +659,17 @@ function LiveWorkoutPageContent() {
     const workoutId = readyState.workout.id
     const shouldUpdateTimer = Boolean(
       readyState.workout.activeRestTimer &&
-      readyState.workout.activeRestTimer.status !== 'dismissed',
+      readyState.workout.activeRestTimer.status !== 'dismissed' &&
+      (!readyState.workout.pendingRestSetId ||
+        readyState.setsByExercise[workoutExerciseId]?.some(
+          (set) => set.id === readyState.workout.pendingRestSetId,
+        )),
     )
     const currentRestSetId = shouldUpdateTimer
-      ? mostRecentlyCompletedSet(
-          Object.values(readyState.setsByExercise).flat(),
-        )?.id
+      ? (readyState.workout.pendingRestSetId ??
+        mostRecentlyCompletedSet(
+          readyState.setsByExercise[workoutExerciseId] ?? [],
+        )?.id)
       : undefined
 
     setState((current) => {
@@ -686,7 +704,9 @@ function LiveWorkoutPageContent() {
           Object.entries(current.setsByExercise).map(([exerciseId, sets]) => [
             exerciseId,
             sets.map((set) =>
-              (exerciseId === workoutExerciseId && !set.completed) ||
+              (exerciseId === workoutExerciseId &&
+                !set.completed &&
+                !set.plannedSet) ||
               set.id === currentRestSetId
                 ? { ...set, restSecondsUsed: normalizedSeconds }
                 : set,
@@ -729,25 +749,6 @@ function LiveWorkoutPageContent() {
       }
     } catch {
       // Keep local timer controls usable even if notification cleanup fails.
-    }
-  }
-
-  async function dismissRestTimerIfPresent(workout: Workout) {
-    // The IndexedDB dismissal is awaited so callers can gate on persisted state,
-    // but the native notification cleanup is fired detached: on iOS the bridge
-    // can hang, and it must never block a tracked mutation (and therefore
-    // finishing the workout).
-    const timer = workout.activeRestTimer
-    if (!timer || timer.status === 'dismissed') {
-      void cancelNativeRestTimer()
-      return
-    }
-
-    const dismissedTimer = await workoutRepository.dismissRestTimer(workout.id)
-    if (dismissedTimer) {
-      void syncNativeRestTimer(dismissedTimer)
-    } else {
-      void cancelNativeRestTimer()
     }
   }
 
@@ -1136,33 +1137,25 @@ function LiveWorkoutPageContent() {
             if (deletingSetIds.current.has(set.id)) {
               return
             }
-            const restSeconds =
-              set.restSecondsUsed ??
-              activeExercise.exerciseSnapshot.defaultRestSeconds ??
-              0
+            const restSeconds = workoutSetRestSeconds(
+              set,
+              activeExercise.exerciseSnapshot.defaultRestSeconds,
+            )
             const hasMoreSetsInExercise = activeSets.some(
               (candidate) => candidate.id !== set.id && !candidate.completed,
             )
             const nextExercise = state.exercises[activeIndex + 1]
             const changedAt = new Date().toISOString()
-            const optimisticTimer = !completed
-              ? state.workout.activeRestTimer
-              : hasMoreSetsInExercise && restSeconds > 0
-                ? {
-                    id: crypto.randomUUID(),
-                    startedAt: changedAt,
-                    durationSeconds: restSeconds,
-                    pausedAt: null,
-                    accumulatedPausedSeconds: 0,
-                    status: 'running' as const,
-                  }
-                : state.workout.activeRestTimer
-                  ? {
-                      ...state.workout.activeRestTimer,
-                      pausedAt: null,
-                      status: 'dismissed' as const,
-                    }
-                  : null
+            const ownsRest = state.workout.pendingRestSetId === set.id
+            const optimisticTimer = completed
+              ? restSeconds > 0
+                ? startRestCountdown(
+                    `${set.id}:${changedAt}`,
+                    changedAt,
+                    restSeconds,
+                  )
+                : null
+              : state.workout.activeRestTimer
             setState((current) => {
               if (current.status !== 'ready') {
                 return current
@@ -1172,6 +1165,11 @@ function LiveWorkoutPageContent() {
                 workout: {
                   ...current.workout,
                   activeRestTimer: optimisticTimer,
+                  pendingRestSetId: completed
+                    ? set.id
+                    : ownsRest
+                      ? null
+                      : current.workout.pendingRestSetId,
                 },
                 setsByExercise: {
                   ...current.setsByExercise,
@@ -1199,27 +1197,25 @@ function LiveWorkoutPageContent() {
               setActiveExerciseId(nextExercise.id)
             }
             const setMutation = trackOptimisticMutation(
-              workoutRepository
-                .updateWorkoutSet(set.id, {
-                  completed,
-                  ...(completed ? { restSecondsUsed: restSeconds } : {}),
-                })
-                .then(async () => {
-                  if (!completed) {
-                    return
-                  }
-                  if (hasMoreSetsInExercise && restSeconds > 0) {
-                    const timer = await workoutRepository.setRestTimer(
-                      state.workout.id,
-                      restSeconds,
-                    )
-                    // Detached: the OS notification must never gate the tracked
-                    // mutation, or a hung native bridge would stall finishing.
-                    void syncNativeRestTimer(timer, true).catch(() => undefined)
-                    return
-                  }
-                  await dismissRestTimerIfPresent(state.workout)
-                }),
+              runAfterPendingWorkoutMutations(() =>
+                workoutRepository
+                  .updateWorkoutSet(set.id, {
+                    completed,
+                    liveCompletionAt: changedAt,
+                  })
+                  .then(async () => {
+                    if (!completed) return
+                    const persisted = await workoutRepository.getActiveWorkout()
+                    const timer = persisted?.activeRestTimer
+                    if (timer) {
+                      void syncNativeRestTimer(timer, true).catch(
+                        () => undefined,
+                      )
+                    } else {
+                      void cancelNativeRestTimer()
+                    }
+                  }),
+              ),
             )
             run(setMutation)
           }}
@@ -1229,24 +1225,17 @@ function LiveWorkoutPageContent() {
             }
             deletingSetIds.current.add(setId)
             deleteSetOptimistically(activeExercise.id, setId)
-            const deletingLastSet = activeSets.at(-1)?.id === setId
-            const timerIsActive =
-              state.workout.activeRestTimer?.status === 'running' ||
-              state.workout.activeRestTimer?.status === 'paused'
+            const ownsRest = state.workout.pendingRestSetId === setId
+            const dismissLegacyTimer =
+              !state.workout.pendingRestSetId &&
+              activeSets.at(-1)?.id === setId &&
+              (state.workout.activeRestTimer?.status === 'running' ||
+                state.workout.activeRestTimer?.status === 'paused')
             const deletion = runAfterPendingWorkoutMutations(() =>
               workoutRepository.deleteSet(setId).then(async () => {
-                if (!deletingLastSet || !timerIsActive) {
-                  return
-                }
-                const timer = await workoutRepository.dismissRestTimer(
-                  state.workout.id,
-                )
-                // Detached OS notification cleanup; never gate the mutation.
-                if (timer) {
-                  void syncNativeRestTimer(timer)
-                } else {
-                  void cancelNativeRestTimer()
-                }
+                if (dismissLegacyTimer)
+                  await workoutRepository.dismissRestTimer(state.workout.id)
+                if (ownsRest || dismissLegacyTimer) void cancelNativeRestTimer()
               }),
             ).finally(() => deletingSetIds.current.delete(setId))
             run(trackOptimisticMutation(deletion))
@@ -1276,10 +1265,12 @@ function LiveWorkoutPageContent() {
             )
             run(
               trackOptimisticMutation(
-                workoutRepository.updateWorkoutSetMetricAndPropagate(
-                  set.id,
-                  metricValues.key,
-                  metricValues.value,
+                runAfterPendingWorkoutMutations(() =>
+                  workoutRepository.updateWorkoutSetMetricAndPropagate(
+                    set.id,
+                    metricValues.key,
+                    metricValues.value,
+                  ),
                 ),
               ),
             )
@@ -1392,6 +1383,23 @@ function LiveWorkoutPageContent() {
           onResumeRestTimer={resumeCurrentRestTimer}
           onToggleWorkoutPause={() => void toggleWorkoutPause(state.workout)}
           restTimer={state.workout.activeRestTimer}
+          onStartNextSet={
+            state.workout.pendingRestSetId
+              ? () => {
+                  const startedAt = new Date().toISOString()
+                  setIsRestTimerSheetOpen(false)
+                  run(
+                    runAfterPendingWorkoutMutations(() =>
+                      workoutRepository
+                        .endRestAndStartNextSet(currentWorkoutId, startedAt)
+                        .then(() => {
+                          void cancelNativeRestTimer()
+                        }),
+                    ),
+                  )
+                }
+              : undefined
+          }
           showExerciseRest={Boolean(activeExercise)}
           workout={state.workout}
           workoutPaused={Boolean(state.workout.pausedAt)}
@@ -2342,13 +2350,13 @@ function SetRow({
             disabled={set.completed}
             aria-invalid={(validationRequested || rirTouched) && isRirInvalid}
             placeholder={
-              showTargets && set.plannedSet
-                ? set.plannedSet.rir == null
-                  ? undefined
-                  : String(set.plannedSet.rir)
-                : isRirTargetSet && prescription?.targetRir != null
-                  ? String(prescription.targetRir)
-                  : undefined
+              isRirTargetSet
+                ? formatRirTarget(
+                    showTargets && set.plannedSet
+                      ? set.plannedSet.rir
+                      : prescription?.targetRir,
+                  )
+                : undefined
             }
             mode="decimal"
             onCommit={() => {
@@ -2519,8 +2527,15 @@ function useWorkoutClock(ticking: boolean) {
     if (!ticking) {
       return
     }
-    const interval = window.setInterval(() => setTick((tick) => tick + 1), 1000)
-    return () => window.clearInterval(interval)
+    const refresh = () => setTick((tick) => tick + 1)
+    const interval = window.setInterval(refresh, 250)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
   }, [ticking])
 
   return new Date()
@@ -2621,6 +2636,7 @@ function ExerciseOptionsTimerSettings({
   onPauseRestTimer,
   onResumeRestTimer,
   onToggleWorkoutPause,
+  onStartNextSet,
   restTimer,
   showExerciseRest = true,
   workout,
@@ -2634,6 +2650,7 @@ function ExerciseOptionsTimerSettings({
   onResumeRestTimer: () => void
   onToggleWorkoutPause: () => void
   restTimer: Workout['activeRestTimer']
+  onStartNextSet?: () => void
   /** Hide the per-exercise rest picker when no exercise is in focus. */
   showExerciseRest?: boolean
   workout: Workout
@@ -2718,6 +2735,11 @@ function ExerciseOptionsTimerSettings({
           {t('Clear rest timer')}
         </SecondaryButton>
       </div>
+      {onStartNextSet ? (
+        <SecondaryButton type="button" onClick={onStartNextSet}>
+          {t('Start next set')}
+        </SecondaryButton>
+      ) : null}
       {hasCurrentTimer ? (
         <p className="visually-hidden" aria-live="polite">
           {t('Current rest time: {time}', {
@@ -3293,6 +3315,10 @@ function invalidRequiredMetricKeys(set: WorkoutSet, metrics: TrackingMetric[]) {
       })
       .map((metric) => metric.key),
   )
+}
+
+function formatRirTarget(value: number | null | undefined) {
+  return value == null ? undefined : String(value)
 }
 
 function getFinalProgrammedSetId(sets: WorkoutSet[]) {

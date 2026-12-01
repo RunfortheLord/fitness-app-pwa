@@ -1428,3 +1428,19 @@ as the blank band visible in the failed workout screenshot.
 - Keep existing program, exercise and workout identifiers. Use sparse per-week changes over existing structures and retain legacy phase metadata for the February split, recovery behavior and calendar dates. New week names are display labels.
 - Keep the existing calendar as the initial week for scheduled programs and allow a persistent manual selection. Copying a whole week includes its name and assignments. Applying an exercise edit defaults to one week.
 - Enable the supplied February template when its legacy flag is missing. Preserve explicit saved switch choices and the effective state of existing active cycles. Saved lift maxima are user-entered exercise data. Prior reference estimates are preserved separately.
+
+### Reviewed live edits for asymmetrical weeks
+
+Compare each week’s ordered day, resolved exercise and set prescriptions, and
+manual deload adjustment against the selected week before applying any review
+changes. Apply the edits to the matching weeks in the active cycle and its
+linked template. Week and phase names are display labels. Existing history
+keeps the prescriptions logged during the workout.
+
+### Measuring a live rest break
+
+The countdown uses the completed set’s rest override or the exercise default.
+“Start next set” in the timer panel records elapsed wall-clock rest on the
+completed set. Switching exercises leaves the countdown running. If the user
+logs the next completion without marking its start, history keeps the planned
+duration where applicable because the actual start time is unknown.

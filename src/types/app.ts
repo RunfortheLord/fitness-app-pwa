@@ -630,6 +630,8 @@ export type Workout = {
     phase: string
     scheduledDate: LocalDateString
     planVersion: number
+    /** Resolved source day when the session started. */
+    sourceSignature?: string
   }
   id: string
   sourceActiveCycleId: string | null
@@ -646,6 +648,8 @@ export type Workout = {
   /** Current session-level pause. Missing on records created before schema 17. */
   pausedAt?: IsoTimestamp | null
   activeRestTimer: RestTimerState | null
+  /** Completed set whose rest ends when the next set starts. */
+  pendingRestSetId?: string | null
   status: 'active' | 'completed' | 'cancelled'
   /** Snapshotted at start: prompt RIR on every set, not just the final set. */
   trackRirEverySet?: boolean
@@ -699,6 +703,8 @@ export type WorkoutSet = {
   completed: boolean
   completedAt: IsoTimestamp | null
   restSecondsUsed: number | null
+  /** Wall-clock break measured when the user starts the following set. */
+  restElapsedSeconds?: number
   createdAt: IsoTimestamp
   updatedAt: IsoTimestamp
 }

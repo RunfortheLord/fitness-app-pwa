@@ -211,7 +211,7 @@ export function createPeriodizationRepository(
                 id: 'february-2027-peak',
                 periodization: plan,
                 durationWeeks: 14,
-                trackRirEverySet: true,
+                trackRirEverySet: false,
                 deloadSchedulingEnabled: false,
               })
               await database.templateWorkoutDays

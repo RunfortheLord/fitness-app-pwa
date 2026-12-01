@@ -35,6 +35,50 @@ describe('database', () => {
     expect(diagnostic.storesChecked).toContain('appliedWorkoutChanges')
   })
 
+  it('resets the RIR target setting once and preserves subsequent user changes', async () => {
+    const name = `training-log-rir-reset-${crypto.randomUUID()}`
+    const oldDatabase = new Dexie(name)
+    oldDatabase.version(23).stores({
+      appMetadata: '&id',
+      programTemplates: '&id',
+      activeProgramCycles: '&id',
+      workouts: '&id',
+    })
+    for (const table of [
+      'programTemplates',
+      'activeProgramCycles',
+      'workouts',
+    ]) {
+      await oldDatabase
+        .table(table)
+        .add({ id: table, trackRirEverySet: true, notes: 'keep' })
+    }
+    oldDatabase.close()
+    const upgraded = new TrainingLogDatabase(name)
+    try {
+      for (const table of [
+        'programTemplates',
+        'activeProgramCycles',
+        'workouts',
+      ]) {
+        await expect(upgraded.table(table).get(table)).resolves.toMatchObject({
+          trackRirEverySet: false,
+          notes: 'keep',
+        })
+      }
+      await upgraded.programTemplates.update('programTemplates', {
+        trackRirEverySet: true,
+      })
+      upgraded.close()
+      await upgraded.open()
+      await expect(
+        upgraded.programTemplates.get('programTemplates'),
+      ).resolves.toMatchObject({ trackRirEverySet: true })
+    } finally {
+      await destroyTestDatabase(upgraded)
+    }
+  })
+
   it('migrates v1 metadata to the current schema version', async () => {
     const name = `training-log-migration-${crypto.randomUUID()}`
     const oldDatabase = new Dexie(name)

@@ -1,4 +1,28 @@
-import type { RestTimerState } from '@shared-types/app'
+import type { RestTimerState, WorkoutSet } from '@shared-types/app'
+
+export function workoutSetRestSeconds(
+  set: Pick<WorkoutSet, 'restSecondsUsed' | 'plannedSet'>,
+  exerciseDefault?: number | null,
+) {
+  return (
+    set.restSecondsUsed ?? set.plannedSet?.restSeconds ?? exerciseDefault ?? 0
+  )
+}
+
+export function startRestCountdown(
+  id: string,
+  startedAt: string,
+  durationSeconds: number,
+): RestTimerState {
+  return {
+    id,
+    startedAt,
+    durationSeconds,
+    pausedAt: null,
+    accumulatedPausedSeconds: 0,
+    status: 'running',
+  }
+}
 
 export function updateRestTimerDuration(
   timer: RestTimerState,

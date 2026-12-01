@@ -105,6 +105,123 @@ describe('periodized programs', () => {
       await destroyTestDatabase(upgraded)
     }
   })
+  it.each(['both', 'neither'] as const)(
+    'saves workout history and applies %s only within matching weeks',
+    async (destination) => {
+      const { programs, periodization, plan, source } = await fixture()
+      const day = source.days[0]
+      const key = source.exercisesByDay[day.id][0].id
+      const firstWeek = plan.weeks[0]
+      const repeatedWeek = plan.weeks[1]
+      const differentWeek = plan.weeks[2]
+      const sourcePrescriptions = Object.fromEntries(
+        Object.keys(plan.defaults).map((id) => [
+          id,
+          resolvePrescription(plan, 1, id)!,
+        ]),
+      )
+      repeatedWeek.overrides = structuredClone(sourcePrescriptions)
+      repeatedWeek.exerciseOrder = firstWeek.exerciseOrder
+      differentWeek.overrides = structuredClone(sourcePrescriptions)
+      differentWeek.exerciseOrder = firstWeek.exerciseOrder
+      const original = resolvePrescription(plan, 1, key)!
+      differentWeek.overrides[key] = {
+        ...differentWeek.overrides[key],
+        sets: original.sets.map((group) => ({
+          ...group,
+          restSeconds: group.restSeconds + 5,
+        })),
+      }
+      await periodization.savePlan(source.template.id, 'template', plan)
+      const active = await programs.activateTemplate(source.template.id)
+      const workouts = createWorkoutRepository(database)
+      const started = await workouts.startWorkout({
+        activeCycleId: active.cycle.id,
+        dayId: active.days[0].id,
+        programWeekNumber: 1,
+        localDate: '2026-11-23',
+      })
+      const first = started.exercises[0]
+      const set = started.sets.find(
+        (entry) => entry.workoutExerciseId === first.id,
+      )!
+      const initial = started.sets.filter(
+        (entry) => entry.workoutExerciseId === first.id,
+      ).length
+      await workouts.updateWorkoutSet(set.id, { completed: true })
+      await workouts.addSet(first.id)
+      const completed = await workouts.completeWorkout({
+        workoutId: started.workout.id,
+      })
+      expect(completed.detectedChanges).toMatchObject([{ type: 'set_added' }])
+      await workouts.applyDetectedChanges(
+        completed.detectedChanges.map(({ id }) => ({
+          changeId: id,
+          destination,
+        })),
+      )
+      const template = await database.programTemplates.get(source.template.id)
+      const cycle = await database.activeProgramCycles.get(active.cycle.id)
+      for (const record of [template, cycle]) {
+        const count = (week: number) =>
+          resolvePrescription(record!.periodization!, week, key)!.sets.reduce(
+            (total, group) => total + group.count,
+            0,
+          )
+        expect([count(1), count(2), count(3)]).toEqual(
+          destination === 'both'
+            ? [initial + 1, initial + 1, initial]
+            : [initial, initial, initial],
+        )
+      }
+      expect(
+        await database.workoutHistorySets
+          .where({ workoutExerciseId: first.id })
+          .count(),
+      ).toBe(initial + 1)
+    },
+  )
+
+  it('preserves different top-set and back-off rest durations after editing the exercise default', async () => {
+    const { programs, periodization, plan, source } = await fixture()
+    const key = source.exercisesByDay[source.days[0].id][0].id
+    const baseline = resolvePrescription(plan, 1, key)!
+    plan.weeks[0].overrides[key] = {
+      sets: [
+        { ...baseline.sets[0], kind: 'top set', count: 1, restSeconds: 150 },
+        { ...baseline.sets[0], kind: 'back-off', count: 1, restSeconds: 65 },
+      ],
+    }
+    await periodization.savePlan(source.template.id, 'template', plan)
+    const active = await programs.activateTemplate(source.template.id)
+    const workouts = createWorkoutRepository(database)
+    const started = await workouts.startWorkout({
+      activeCycleId: active.cycle.id,
+      dayId: active.days[0].id,
+      programWeekNumber: 1,
+      localDate: '2026-11-23',
+    })
+    const first = started.exercises[0]
+    await workouts.updateWorkoutExerciseDefaultRest(first.id, 90)
+    const [top, backOff] = started.sets.filter(
+      (set) => set.workoutExerciseId === first.id,
+    )
+    await workouts.updateWorkoutSet(top.id, {
+      completed: true,
+      liveCompletionAt: '2026-11-23T10:00:00Z',
+    })
+    await expect(workouts.getActiveWorkout()).resolves.toMatchObject({
+      activeRestTimer: { durationSeconds: 150 },
+    })
+    await workouts.updateWorkoutSet(backOff.id, {
+      completed: true,
+      liveCompletionAt: '2026-11-23T10:04:00Z',
+    })
+    await expect(workouts.getActiveWorkout()).resolves.toMatchObject({
+      activeRestTimer: { durationSeconds: 65 },
+    })
+  })
+
   it('migrates legacy names, explicit toggle choices and independent overrides without altering the original', async () => {
     const { plan, source } = await fixture()
     const old = structuredClone(plan)

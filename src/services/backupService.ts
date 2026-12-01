@@ -633,6 +633,7 @@ const workoutSchema = z.object({
     .object({
       phase: z.string(),
       scheduledDate: localDateSchema,
+      sourceSignature: z.string().optional(),
       planVersion: z.number().int().positive(),
     })
     .optional(),
@@ -652,6 +653,7 @@ const workoutSchema = z.object({
   elapsedPausedSeconds: nonNegativeInteger,
   pausedAt: z.union([isoTimestampSchema, z.null()]).optional().default(null),
   activeRestTimer: z.union([restTimerStateSchema, z.null()]),
+  pendingRestSetId: nullableId.optional(),
   status: z.enum(['active', 'completed', 'cancelled']),
   trackRirEverySet: z.boolean().optional(),
   createdAt: isoTimestampSchema,
@@ -711,6 +713,7 @@ const workoutSetSchema = z.object({
   completed: z.boolean(),
   completedAt: z.union([isoTimestampSchema, z.null()]),
   restSecondsUsed: z.union([nonNegativeInteger, z.null()]),
+  restElapsedSeconds: nonNegativeInteger.optional(),
   createdAt: isoTimestampSchema,
   updatedAt: isoTimestampSchema,
 })

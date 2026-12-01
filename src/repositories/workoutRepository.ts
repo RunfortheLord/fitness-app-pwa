@@ -15,6 +15,12 @@ import {
   scheduledDate,
   recommendNextAttempt,
   recentCapacity,
+  resolvePrescription,
+  exercisePrescriptionSchema,
+  setPrescriptionSchema,
+  type ExercisePrescription,
+  type PeriodizedPlan,
+  type SetPrescription,
 } from '@domain/periodization'
 import { buildSetMetricPropagationUpdates } from '@domain/setPropagation'
 import {
@@ -38,7 +44,11 @@ import {
   isDeloadWeek,
   nextProgramWeekAfterCompletion,
 } from '@domain/programWeeks'
-import { updateRestTimerDuration } from '@domain/restTimer'
+import {
+  startRestCountdown,
+  updateRestTimerDuration,
+  workoutSetRestSeconds,
+} from '@domain/restTimer'
 import {
   buildDeloadPrefillPlan,
   buildWorkoutPrefillPlan,
@@ -109,6 +119,7 @@ export type UpdateWorkoutSetInput = {
   rir?: number | null
   completed?: boolean
   restSecondsUsed?: number | null
+  liveCompletionAt?: string
 }
 
 export type UpdateWorkoutSetTargetInput = {
@@ -279,6 +290,9 @@ export function createWorkoutRepository(
               )
           }
 
+          const storedExercises = await database.activeCycleWorkoutExercises
+            .where({ dayId: day.id })
+            .sortBy('orderIndex')
           const workout: Workout = {
             ...(periodizedPlan
               ? {
@@ -290,6 +304,12 @@ export function createWorkoutRepository(
                       day.sourceTemplateDayId ?? day.id,
                     ),
                     planVersion: periodizedPlan.version,
+                    sourceSignature: periodizedDaySignature(
+                      periodizedPlan,
+                      storedExercises,
+                      programWeekNumber,
+                      scheduledDeload,
+                    ),
                   },
                 }
               : {}),
@@ -324,9 +344,6 @@ export function createWorkoutRepository(
           await database.workouts.add(workout)
           await testHooks.afterWorkoutAdded?.()
 
-          const storedExercises = await database.activeCycleWorkoutExercises
-            .where({ dayId: day.id })
-            .sortBy('orderIndex')
           const sourceExercises = periodizedPlan
             ? orderedWeekExercises(
                 storedExercises,
@@ -373,6 +390,9 @@ export function createWorkoutRepository(
             }
             const sourceForWorkout: ActiveCycleWorkoutExercise = {
               ...sourceExercise,
+              orderIndex: periodizedPlan
+                ? workoutExercises.length
+                : sourceExercise.orderIndex,
               exerciseSnapshot,
               targetSetCount:
                 deload && !periodizedPlan
@@ -920,7 +940,7 @@ export function createWorkoutRepository(
           await database.workoutExercises.put(updated)
           const upcomingSets = await database.workoutSets
             .where({ workoutExerciseId })
-            .filter((set) => !set.completed)
+            .filter((set) => !set.completed && !set.plannedSet)
             .toArray()
           const currentRestSet = currentRestSetId
             ? await database.workoutSets.get(currentRestSetId)
@@ -946,7 +966,7 @@ export function createWorkoutRepository(
     },
 
     async updateWorkoutSet(setId: string, input: UpdateWorkoutSetInput) {
-      const now = new Date().toISOString()
+      const now = input.liveCompletionAt ?? new Date().toISOString()
       return database.transaction(
         'rw',
         [
@@ -985,9 +1005,12 @@ export function createWorkoutRepository(
             restSecondsUsed: hasOwn(input, 'restSecondsUsed')
               ? (input.restSecondsUsed ?? null)
               : (set.restSecondsUsed ??
+                set.plannedSet?.restSeconds ??
                 workoutExercise?.exerciseSnapshot.defaultRestSeconds ??
                 null),
             completed,
+            restElapsedSeconds:
+              completed === set.completed ? set.restElapsedSeconds : undefined,
             completedAt:
               completed && !set.completed
                 ? now
@@ -997,6 +1020,25 @@ export function createWorkoutRepository(
             updatedAt: now,
           }
           await database.workoutSets.put(updated)
+          if (input.liveCompletionAt && completed !== set.completed) {
+            const workout = await database.workouts.get(set.workoutId)
+            if (workout?.status === 'active') {
+              if (completed) {
+                const duration = workoutSetRestSeconds(updated)
+                await database.workouts.update(workout.id, {
+                  pendingRestSetId: set.id,
+                  activeRestTimer:
+                    duration > 0
+                      ? startRestCountdown(`${set.id}:${now}`, now, duration)
+                      : null,
+                })
+              } else if (workout.pendingRestSetId === set.id) {
+                await database.workouts.update(workout.id, {
+                  pendingRestSetId: null,
+                })
+              }
+            }
+          }
           await recomputeWorkoutExerciseRecommendations(
             database,
             updated.workoutExerciseId,
@@ -1004,6 +1046,46 @@ export function createWorkoutRepository(
           )
           await database.workouts.update(set.workoutId, { updatedAt: now })
           return updated
+        },
+      )
+    },
+
+    async endRestAndStartNextSet(
+      workoutId: string,
+      startedAt = new Date().toISOString(),
+    ) {
+      return database.transaction(
+        'rw',
+        [database.workouts, database.workoutSets],
+        async () => {
+          const workout = await database.workouts.get(workoutId)
+          if (
+            !workout ||
+            workout.status !== 'active' ||
+            !workout.pendingRestSetId
+          )
+            return
+          const set = await database.workoutSets.get(workout.pendingRestSetId)
+          if (
+            set?.completedAt &&
+            set.completed &&
+            set.workoutId === workoutId
+          ) {
+            await database.workoutSets.update(set.id, {
+              restElapsedSeconds: Math.max(
+                0,
+                Math.floor(
+                  (Date.parse(startedAt) - Date.parse(set.completedAt)) / 1000,
+                ),
+              ),
+              updatedAt: startedAt,
+            })
+          }
+          await database.workouts.update(workoutId, {
+            pendingRestSetId: null,
+            activeRestTimer: null,
+            updatedAt: startedAt,
+          })
         },
       )
     },
@@ -1256,7 +1338,12 @@ export function createWorkoutRepository(
             workoutId: exercise.workoutId,
             workoutExerciseId,
             setNumber: existing.length + 1,
-            targetSnapshot: null,
+            ...(previous?.plannedSet
+              ? { plannedSet: previous.plannedSet }
+              : {}),
+            targetSnapshot: previous?.plannedSet
+              ? previous.targetSnapshot
+              : null,
             targetRecommendation: null,
             metricValues: inheritedValues,
             metricValueSources: inheritedSources,
@@ -1429,6 +1516,7 @@ export function createWorkoutRepository(
             return
           }
           await database.workoutSets.delete(setId)
+          await clearOwnedRest(database, set.workoutId, (id) => id === setId)
           const remaining = await database.workoutSets
             .where({ workoutExerciseId: set.workoutExerciseId })
             .sortBy('setNumber')
@@ -1610,6 +1698,12 @@ export function createWorkoutRepository(
               `Workout exercise ${workoutExerciseId} was not found.`,
             )
           }
+          const removedSetIds = await database.workoutSets
+            .where({ workoutExerciseId })
+            .primaryKeys()
+          await clearOwnedRest(database, exercise.workoutId, (id) =>
+            removedSetIds.includes(id),
+          )
           await database.workoutSets.where({ workoutExerciseId }).delete()
           await database.workoutExercises.delete(workoutExerciseId)
           await reindexWorkoutExercises(database, exercise.workoutId, now)
@@ -1863,6 +1957,7 @@ export function createWorkoutRepository(
           )
           const history: WorkoutHistoryEntry = {
             ...workout,
+            pendingRestSetId: null,
             status: 'completed',
             completedAt,
             durationSeconds,
@@ -1896,6 +1991,9 @@ export function createWorkoutRepository(
                 completed: set.completed,
                 completedAt: set.completedAt,
                 restSecondsUsed: set.restSecondsUsed,
+                ...(set.restElapsedSeconds === undefined
+                  ? {}
+                  : { restElapsedSeconds: set.restElapsedSeconds }),
               }
               return historySet
             }),
@@ -1904,15 +2002,55 @@ export function createWorkoutRepository(
           const storedSourceExercises = workout.sourceDayId
             ? await database.activeCycleWorkoutExercises
                 .where({ dayId: workout.sourceDayId })
-                .toArray()
+                .sortBy('orderIndex')
             : []
-          const sourceExercises = workout.isDeload
-            ? storedSourceExercises.map((source) => ({
-                ...source,
-                targetSetCount: deloadTargetSetCount(source.targetSetCount),
-                targetRir: deloadTargetRir(source.targetRir),
-              }))
-            : storedSourceExercises
+          const periodizedCycle =
+            workout.periodizedSession && workout.sourceActiveCycleId
+              ? await database.activeProgramCycles.get(
+                  workout.sourceActiveCycleId,
+                )
+              : undefined
+          const selectedWeek = workout.programWeekNumber ?? 1
+          const periodizedSource = periodizedCycle?.periodization
+          const sourceExercises = periodizedSource
+            ? orderedWeekExercises(
+                storedSourceExercises,
+                periodizedSource,
+                selectedWeek,
+              ).flatMap((row, index) => {
+                const scheduled = isScheduledProgramDeload(
+                  periodizedCycle,
+                  selectedWeek,
+                )
+                const resolved = resolvePeriodizedExercise(
+                  periodizedSource,
+                  selectedWeek,
+                  row,
+                  scheduled,
+                )
+                const substitution = scheduledPrescription(
+                  periodizedSource,
+                  selectedWeek,
+                  prescriptionKey(row),
+                  scheduled,
+                )?.substitutionId
+                return resolved
+                  ? [
+                      {
+                        ...resolved,
+                        exerciseId: substitution ?? resolved.exerciseId,
+                        orderIndex: index,
+                      },
+                    ]
+                  : []
+              })
+            : workout.isDeload
+              ? storedSourceExercises.map((source) => ({
+                  ...source,
+                  targetSetCount: deloadTargetSetCount(source.targetSetCount),
+                  targetRir: deloadTargetRir(source.targetRir),
+                }))
+              : storedSourceExercises
           // Program-less quick workouts have no source day to diff against, so
           // every performed exercise would otherwise be flagged as an "added"
           // structural change with nowhere to apply it. Skip detection entirely.
@@ -1920,7 +2058,8 @@ export function createWorkoutRepository(
             CompleteWorkoutInput['detectedChanges']
           > = input.detectedChanges
             ? [...input.detectedChanges]
-            : workout.sourceDayId && !workout.periodizedSession
+            : workout.sourceDayId &&
+                (!workout.periodizedSession || periodizedSource)
               ? detectWorkoutStructuralChanges({
                   sourceExercises,
                   workout,
@@ -2150,6 +2289,10 @@ export function createWorkoutRepository(
           ],
           async () => {
             const appliedRecords: AppliedWorkoutChange[] = []
+            const scopes = new Map<
+              string,
+              Awaited<ReturnType<typeof loadPeriodizedReviewScope>>
+            >()
             for (const selection of selections) {
               const change = await database.detectedWorkoutChanges.get(
                 selection.changeId,
@@ -2166,6 +2309,7 @@ export function createWorkoutRepository(
                 change,
                 selection.destination,
                 now,
+                scopes,
               )
               const applied: AppliedWorkoutChange = {
                 id: createId(),
@@ -2213,23 +2357,73 @@ export function createWorkoutRepository(
         change: DetectedWorkoutChange,
         destination: StructuralChangeDestination,
         appliedAt: string,
+        scopes: Map<
+          string,
+          Awaited<ReturnType<typeof loadPeriodizedReviewScope>>
+        >,
       ) {
         if (destination === 'neither') {
           return
+        }
+        if (!scopes.has(change.workoutId)) {
+          scopes.set(
+            change.workoutId,
+            await loadPeriodizedReviewScope(database, change.workoutId),
+          )
+        }
+        const scope = scopes.get(change.workoutId)
+        if (scope) {
+          await applyPeriodizedReviewChange(
+            database,
+            scope,
+            change,
+            destination,
+            appliedAt,
+          )
+          await testHooks.afterStructuralDestinationApplied?.()
+          return
+        }
+        let addedTemplateId: string | undefined
+        if (
+          destination === 'both' &&
+          change.type === 'exercise_added' &&
+          !structuralChangeAppliers.applyToTemplate
+        ) {
+          addedTemplateId = await applyChangeToTemplate(
+            database,
+            change,
+            appliedAt,
+          )
+          await testHooks.afterStructuralDestinationApplied?.()
         }
         if (destination === 'cycle_only' || destination === 'both') {
           if (structuralChangeAppliers.applyToActiveCycle) {
             await structuralChangeAppliers.applyToActiveCycle(database, change)
           } else {
-            await applyChangeToActiveCycle(database, change, appliedAt)
+            await applyChangeToActiveCycle(
+              database,
+              change,
+              appliedAt,
+              addedTemplateId,
+            )
           }
           await testHooks.afterStructuralDestinationApplied?.()
         }
-        if (destination === 'template_only' || destination === 'both') {
+        if (
+          !addedTemplateId &&
+          (destination === 'template_only' || destination === 'both')
+        ) {
           if (structuralChangeAppliers.applyToTemplate) {
             await structuralChangeAppliers.applyToTemplate(database, change)
           } else {
-            await applyChangeToTemplate(database, change, appliedAt)
+            const source = parseChangePath(change.sourcePath)
+            if (
+              !source.exercise ||
+              source.templateExercise ||
+              destination === 'template_only'
+            ) {
+              await applyChangeToTemplate(database, change, appliedAt)
+            }
           }
           await testHooks.afterStructuralDestinationApplied?.()
         }
@@ -3258,10 +3452,375 @@ function assertSameIds(
   }
 }
 
+type PeriodizedDayRow = ActiveCycleWorkoutExercise | TemplateWorkoutExercise
+type DeloadSettings = {
+  deloadSchedulingEnabled?: boolean
+  deloadWeekNumbers?: number[]
+}
+
+function isScheduledProgramDeload(
+  record: DeloadSettings | undefined,
+  week: number,
+) {
+  return Boolean(
+    record?.deloadSchedulingEnabled &&
+    isDeloadWeek(week, record.deloadWeekNumbers),
+  )
+}
+
+function reviewPrescriptionKey(row: PeriodizedDayRow) {
+  return 'sourceTemplateExerciseId' in row ? prescriptionKey(row) : row.id
+}
+
+function periodizedDaySignature(
+  plan: PeriodizedPlan,
+  rows: PeriodizedDayRow[],
+  week: number,
+  scheduledDeload: boolean,
+) {
+  return JSON.stringify([
+    scheduledDeload && !isRecoveryWeek(plan, week),
+    orderedWeekExercises(rows, plan, week).flatMap((row) => {
+      const target = resolvePrescription(plan, week, reviewPrescriptionKey(row))
+      if (target && (!target.included || !target.sets.length)) return []
+      return [
+        [
+          row.exerciseId,
+          target
+            ? exercisePrescriptionSchema.parse(target)
+            : [
+                row.targetSetCount,
+                row.targetRepsMin,
+                row.targetRepsMax,
+                row.targetWeight,
+                row.targetRir,
+                row.restSecondsOverride,
+                row.notes,
+              ],
+        ],
+      ]
+    }),
+  ])
+}
+
+async function loadPeriodizedReviewScope(
+  database: TrainingLogDatabase,
+  workoutId: string,
+) {
+  const workout = await database.workoutHistoryEntries.get(workoutId)
+  if (!workout?.periodizedSession) return
+  const week = workout.programWeekNumber ?? 1
+  const cycle = workout.sourceActiveCycleId
+    ? await database.activeProgramCycles.get(workout.sourceActiveCycleId)
+    : undefined
+  const day = workout.sourceDayId
+    ? await database.activeCycleWorkoutDays.get(workout.sourceDayId)
+    : undefined
+  const cyclePlan = cycle?.periodization
+  if (!cycle || !day || !cyclePlan?.weeks[week - 1]) {
+    throw new Error('The source week is no longer available for review.')
+  }
+  const cycleRows = await database.activeCycleWorkoutExercises
+    .where({ dayId: day.id })
+    .sortBy('orderIndex')
+  const scheduledDeload = isScheduledProgramDeload(cycle, week)
+  const signature = periodizedDaySignature(
+    cyclePlan,
+    cycleRows,
+    week,
+    scheduledDeload,
+  )
+  if (
+    workout.periodizedSession.sourceSignature &&
+    signature !== workout.periodizedSession.sourceSignature
+  ) {
+    throw new Error(
+      'The source prescription changed during the workout. The workout is saved.',
+    )
+  }
+  const template = workout.sourceTemplateId
+    ? await database.programTemplates.get(workout.sourceTemplateId)
+    : undefined
+  const templateDayId = day.sourceTemplateDayId
+  const templateRows = templateDayId
+    ? await database.templateWorkoutExercises
+        .where({ dayId: templateDayId })
+        .sortBy('orderIndex')
+    : []
+  function matches(
+    plan: PeriodizedPlan,
+    rows: PeriodizedDayRow[],
+    record: DeloadSettings,
+  ) {
+    return plan.weeks.flatMap((_, index) =>
+      periodizedDaySignature(
+        plan,
+        rows,
+        index + 1,
+        isScheduledProgramDeload(record, index + 1),
+      ) === signature
+        ? [index + 1]
+        : [],
+    )
+  }
+
+  return {
+    cycle,
+    day,
+    week,
+    scheduledDeload,
+    cycleRows,
+    cyclePlan,
+    originalCyclePlan: structuredClone(cyclePlan),
+    cycleWeeks: matches(cyclePlan, cycleRows, cycle),
+    template,
+    templateDayId,
+    templateRows,
+    templateWeeks: template?.periodization
+      ? matches(template.periodization, templateRows, template)
+      : [],
+    addedKeys: new Map<string, { cycle?: string; template?: string }>(),
+  }
+}
+
+function setIdentity(set: SetPrescription) {
+  return JSON.stringify(setPrescriptionSchema.parse({ ...set, count: 1 }))
+}
+
+function aggregateReviewedSets(
+  performed: WorkoutHistorySet[],
+  original?: ExercisePrescription,
+  effective = original,
+) {
+  const defaults = original?.sets ?? []
+  const scheduled = effective?.sets ?? []
+  const grouped: SetPrescription[] = []
+  for (const set of [...performed].sort(
+    (left, right) => left.setNumber - right.setNumber,
+  )) {
+    const planned = set.plannedSet
+    const originalIndex = planned
+      ? scheduled.findIndex(
+          (group) => setIdentity(group) === setIdentity(planned),
+        )
+      : -1
+    const group = (originalIndex >= 0 ? defaults[originalIndex] : planned) ??
+      defaults.at(-1) ?? {
+        kind: 'straight set',
+        count: 1,
+        repsMin: 1,
+        repsMax: 1,
+        rir: null,
+        restSeconds: set.restSecondsUsed ?? 120,
+      }
+    const last = grouped.at(-1)
+    if (last && last.count < 20 && setIdentity(last) === setIdentity(group))
+      last.count += 1
+    else grouped.push({ ...group, count: 1 })
+  }
+  // A manually scheduled deload omits one set from the final source group.
+  // Keep that reduction in the schedule so the saved week resolves to the
+  // performed count when the same deload is applied again.
+  const rawCount = defaults.reduce((total, group) => total + group.count, 0)
+  const scheduledCount = scheduled.reduce(
+    (total, group) => total + group.count,
+    0,
+  )
+  const reduced = defaults.at(-1)
+  if (rawCount > scheduledCount && reduced && grouped.length) {
+    const last = grouped.at(-1)
+    if (last && last.count < 20 && setIdentity(last) === setIdentity(reduced))
+      last.count += 1
+    else grouped.push({ ...reduced, count: 1 })
+  }
+  return exercisePrescriptionSchema.shape.sets.parse(grouped)
+}
+
+async function applyPeriodizedReviewChange(
+  database: TrainingLogDatabase,
+  scope: NonNullable<Awaited<ReturnType<typeof loadPeriodizedReviewScope>>>,
+  change: DetectedWorkoutChange,
+  destination: StructuralChangeDestination,
+  now: string,
+) {
+  const source = parseChangePath(change.sourcePath)
+  const performedId = parseChangePath(change.performedPath).exercise
+  const sourceRow = scope.cycleRows.find((row) => row.id === source.exercise)
+  const cycleKey = sourceRow ? prescriptionKey(sourceRow) : undefined
+  const templateKey = sourceRow?.sourceTemplateExerciseId ?? undefined
+  const templatePlan = scope.template?.periodization
+  const saveCycle = destination === 'both' || destination === 'cycle_only'
+  const saveTemplate =
+    (destination === 'both' || destination === 'template_only') &&
+    Boolean(templatePlan && scope.templateWeeks.length)
+  const patch = (
+    plan: PeriodizedPlan,
+    weeks: number[],
+    key: string | undefined,
+    fields: Partial<ExercisePrescription>,
+  ) => {
+    if (!key) return
+    for (const week of weeks) {
+      const assignments = plan.weeks[week - 1].overrides
+      assignments[key] = { ...assignments[key], ...fields }
+    }
+  }
+  function updatePrescriptions(fields: Partial<ExercisePrescription>) {
+    if (saveCycle) patch(scope.cyclePlan, scope.cycleWeeks, cycleKey, fields)
+    if (saveTemplate && templatePlan)
+      patch(templatePlan, scope.templateWeeks, templateKey, fields)
+  }
+
+  if (change.type === 'exercise_skipped_or_removed') {
+    updatePrescriptions({ included: false })
+  } else if (change.type === 'exercise_order_changed') {
+    const performed = await database.workoutHistoryExercises
+      .where({ workoutId: change.workoutId })
+      .sortBy('orderIndex')
+    function setOrder(
+      plan: PeriodizedPlan,
+      weeks: number[],
+      rows: PeriodizedDayRow[],
+      template: boolean,
+    ) {
+      const dayKeys = new Set(rows.map(reviewPrescriptionKey))
+      const order = performed.flatMap((exercise) => {
+        if (exercise.skipped) return []
+        const added = scope.addedKeys.get(exercise.id)
+        const row = scope.cycleRows.find(
+          (row) => row.id === exercise.sourcePrescribedExerciseId,
+        )
+        const key = template
+          ? (added?.template ?? row?.sourceTemplateExerciseId)
+          : (added?.cycle ?? (row ? prescriptionKey(row) : undefined))
+        return key ? [key] : []
+      })
+      for (const week of weeks) {
+        const assignment = plan.weeks[week - 1]
+        assignment.exerciseOrder = [
+          ...order,
+          ...(assignment.exerciseOrder ?? []).filter(
+            (key) => !dayKeys.has(key),
+          ),
+        ]
+      }
+    }
+    if (saveCycle)
+      setOrder(scope.cyclePlan, scope.cycleWeeks, scope.cycleRows, false)
+    if (saveTemplate && templatePlan)
+      setOrder(templatePlan, scope.templateWeeks, scope.templateRows, true)
+  } else {
+    const performed = performedId
+      ? await database.workoutHistoryExercises.get(performedId)
+      : undefined
+    if (!performed?.exerciseId)
+      throw new Error('Performed exercise was not found.')
+    const original = cycleKey
+      ? resolvePrescription(scope.originalCyclePlan, scope.week, cycleKey)
+      : undefined
+    const effective = cycleKey
+      ? scheduledPrescription(
+          scope.originalCyclePlan,
+          scope.week,
+          cycleKey,
+          scope.scheduledDeload,
+        )
+      : undefined
+    const replaceWithNewRow =
+      change.type === 'exercise_replaced' &&
+      sourceRow?.exerciseSnapshot.trackingMethodId !==
+        performed.exerciseSnapshot.trackingMethodId
+    if (change.type === 'exercise_replaced' && !replaceWithNewRow) {
+      updatePrescriptions({ substitutionId: performed.exerciseId })
+    } else if (!scope.addedKeys.has(performed.id)) {
+      const sets = await database.workoutHistorySets
+        .where({ workoutExerciseId: performed.id })
+        .toArray()
+      const groups = aggregateReviewedSets(sets, original, effective)
+      if (change.type === 'exercise_added' || replaceWithNewRow) {
+        if (replaceWithNewRow) updatePrescriptions({ included: false })
+        const rowFields = {
+          exerciseId: performed.exerciseId,
+          exerciseSnapshot: performed.exerciseSnapshot,
+          orderIndex: performed.orderIndex,
+          targetSetCount: sets.length,
+          targetRepsMin: groups[0]?.repsMin ?? null,
+          targetRepsMax: groups[0]?.repsMax ?? null,
+          targetRir: groups[0]?.rir ?? null,
+          restSecondsOverride: null,
+          notes: performed.notes,
+          createdAt: now,
+          updatedAt: now,
+        }
+        const newKeys: { cycle?: string; template?: string } = {}
+        const base = exercisePrescriptionSchema.parse({
+          included: false,
+          sets: groups,
+          notes: performed.notes,
+        })
+        if (
+          saveTemplate &&
+          templatePlan &&
+          scope.template &&
+          scope.templateDayId
+        ) {
+          newKeys.template = createId()
+          const row = {
+            ...rowFields,
+            id: newKeys.template,
+            templateId: scope.template.id,
+            dayId: scope.templateDayId,
+          }
+          await database.templateWorkoutExercises.add(row)
+          scope.templateRows.push(row)
+          templatePlan.defaults[newKeys.template] = base
+          patch(templatePlan, scope.templateWeeks, newKeys.template, {
+            included: true,
+          })
+        }
+        if (saveCycle) {
+          const row = {
+            ...rowFields,
+            id: createId(),
+            activeCycleId: scope.cycle.id,
+            dayId: scope.day.id,
+            sourceTemplateExerciseId: newKeys.template ?? null,
+          }
+          await database.activeCycleWorkoutExercises.add(row)
+          scope.cycleRows.push(row)
+          newKeys.cycle = prescriptionKey(row)
+          scope.cyclePlan.defaults[newKeys.cycle] = base
+          patch(scope.cyclePlan, scope.cycleWeeks, newKeys.cycle, {
+            included: true,
+          })
+        }
+        scope.addedKeys.set(performed.id, newKeys)
+      } else {
+        updatePrescriptions({
+          sets: groups,
+          ...(groups.length ? {} : { included: false }),
+        })
+      }
+    }
+  }
+
+  if (saveCycle)
+    await database.activeProgramCycles.update(scope.cycle.id, {
+      periodization: scope.cyclePlan,
+      updatedAt: now,
+    })
+  if (saveTemplate && scope.template && templatePlan)
+    await database.programTemplates.update(scope.template.id, {
+      periodization: templatePlan,
+      updatedAt: now,
+    })
+}
+
 async function applyChangeToActiveCycle(
   database: TrainingLogDatabase,
   change: DetectedWorkoutChange,
   now: string,
+  addedTemplateId?: string,
 ) {
   const source = parseChangePath(change.sourcePath)
   const performed = parseChangePath(change.performedPath)
@@ -3331,7 +3890,7 @@ async function applyChangeToActiveCycle(
       id: createId(),
       activeCycleId: day.activeCycleId,
       dayId: day.id,
-      sourceTemplateExerciseId: null,
+      sourceTemplateExerciseId: addedTemplateId ?? null,
       exerciseId: performedExercise.exerciseId,
       exerciseSnapshot: performedExercise.exerciseSnapshot,
       orderIndex: performedExercise.orderIndex,
@@ -3510,8 +4069,9 @@ async function applyChangeToTemplate(
     const existing = await database.templateWorkoutExercises
       .where({ dayId: templateDayId })
       .toArray()
+    const addedId = createId()
     await database.templateWorkoutExercises.add({
-      id: createId(),
+      id: addedId,
       templateId: source.template,
       dayId: templateDayId,
       exerciseId: performedExercise.exerciseId,
@@ -3536,7 +4096,7 @@ async function applyChangeToTemplate(
       now,
     )
     await database.programTemplates.update(source.template, { updatedAt: now })
-    return
+    return addedId
   }
 
   if (!templateExerciseId) {
@@ -3772,6 +4332,20 @@ async function normalizeTemplateExerciseOrder(
   )
   if (expectedLength !== undefined && exercises.length !== expectedLength) {
     throw new Error('Template exercise order could not be normalized.')
+  }
+}
+
+async function clearOwnedRest(
+  database: TrainingLogDatabase,
+  workoutId: string,
+  removesSet: (id: string) => boolean,
+) {
+  const workout = await database.workouts.get(workoutId)
+  if (workout?.pendingRestSetId && removesSet(workout.pendingRestSetId)) {
+    await database.workouts.update(workoutId, {
+      pendingRestSetId: null,
+      activeRestTimer: null,
+    })
   }
 }
 

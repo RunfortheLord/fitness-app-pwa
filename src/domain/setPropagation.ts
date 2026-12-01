@@ -26,7 +26,7 @@ export function buildSetMetricPropagationUpdates({
       metricValues: { ...sourceSet.metricValues, [metricKey]: value },
       metricValueSources: {
         ...currentSources,
-        [metricKey]: value === null ? 'manual' : 'manual',
+        [metricKey]: 'manual',
       },
     },
   ]
@@ -44,11 +44,30 @@ export function buildSetMetricPropagationUpdates({
       break
     }
 
+    const planned = sourceSet.plannedSet
+    const nextPlan = candidate.plannedSet
+    if (planned || nextPlan) {
+      if (
+        !planned ||
+        !nextPlan ||
+        planned.kind === 'max attempt' ||
+        planned.kind !== nextPlan.kind ||
+        planned.repsMin !== nextPlan.repsMin ||
+        planned.repsMax !== nextPlan.repsMax ||
+        sourceSet.targetSnapshot?.targetWeight !==
+          candidate.targetSnapshot?.targetWeight
+      )
+        break
+    }
+
     const candidateSources = candidate.metricValueSources ?? {}
     const existingValue = candidate.metricValues[metricKey]
     const source = candidateSources[metricKey]
     const eligible =
-      existingValue === undefined || existingValue === null || source === 'auto'
+      source !== 'manual' &&
+      (existingValue === undefined ||
+        existingValue === null ||
+        source === 'auto')
 
     if (!eligible) {
       break

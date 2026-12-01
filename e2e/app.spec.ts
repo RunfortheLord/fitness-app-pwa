@@ -1131,7 +1131,11 @@ test(
       }
     })
 
-    await weight.click()
+    await page.getByRole('button', { name: /^add set$/i }).click()
+    const appendedWeight = page.getByRole('textbox', { name: 'Set 2 Weight' })
+    await expect(appendedWeight).toBeVisible()
+    if (testInfo.project.name === 'desktop-chromium') await weight.click()
+    else await weight.tap()
     await expect
       .poll(() =>
         page.evaluate(() => ({
@@ -1154,6 +1158,7 @@ test(
     }
     await expect(weight).toHaveValue('185')
     await weightPad.getByRole('button', { name: 'Done' }).click()
+    await expect(appendedWeight).toHaveValue('185')
 
     const reps = page.getByRole('textbox', { name: 'Set 1 Reps' })
     await expect(reps).toHaveAttribute('readonly', '')
@@ -1250,6 +1255,7 @@ test(
       await expect(
         page.getByRole('textbox', { name: 'Set 1 Weight' }),
       ).toHaveValue('185')
+      await expect(appendedWeight).toHaveValue('185')
       await expect(
         page.getByRole('textbox', { name: 'Set 1 Reps' }),
       ).toHaveValue('8')

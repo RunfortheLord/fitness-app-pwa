@@ -61,6 +61,7 @@ export function detectWorkoutStructuralChanges({
         sourcePath: sourceExercisePath(workout, sourceExercise),
         performedPath: performedExercisePath(workout, performed),
       })
+      continue
     }
 
     if (

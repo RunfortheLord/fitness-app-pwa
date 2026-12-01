@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { TrainingLogDatabase } from '@db/database'
 import { BUILT_IN_EXERCISES } from '@domain/exerciseLibrary'
+import { getRestTimerRemainingSeconds } from '@domain/restTimer'
 import { getTrackingMethod } from '@domain/trackingMethods'
 import { createExerciseRepository } from '@repositories/exerciseRepository'
 import { createProgramRepository } from '@repositories/programRepository'
@@ -21,6 +22,102 @@ afterEach(async () => {
 })
 
 describe('workoutRepository', () => {
+  it.each([15, 110])(
+    'keeps the one-set exercise countdown and records %s seconds on its completed set',
+    async (elapsed) => {
+      const exercise = await seedExercise(database)
+      const programs = createProgramRepository(database)
+      const program = await programs.createProgramTemplate({
+        name: 'Rest transitions',
+        days: [
+          {
+            name: 'Workout',
+            exercises: [
+              {
+                exerciseId: exercise.id,
+                targetSetCount: 1,
+                restSecondsOverride: 45,
+              },
+              {
+                exerciseId: exercise.id,
+                targetSetCount: 1,
+                restSecondsOverride: 90,
+              },
+            ],
+          },
+        ],
+      })
+      const active = await programs.activateTemplate(program.template.id)
+      const workouts = createWorkoutRepository(database)
+      const started = await workouts.startWorkout({
+        activeCycleId: active.cycle.id,
+        dayId: active.days[0].id,
+        localDate: testLocalDate,
+      })
+      const [first, second] = started.sets
+      const at = (seconds: number) =>
+        new Date(
+          Date.parse(started.workout.startedAt) + seconds * 1000,
+        ).toISOString()
+      await workouts.updateWorkoutSet(first.id, {
+        completed: true,
+        liveCompletionAt: at(5),
+      })
+      const resumed = createWorkoutRepository(database)
+      const restored = await resumed.getActiveWorkoutStructure()
+      const timer = restored?.workout.activeRestTimer ?? null
+      expect(timer).toMatchObject({ startedAt: at(5), durationSeconds: 45 })
+      expect(getRestTimerRemainingSeconds(timer, at(25))).toBe(25)
+      await resumed.endRestAndStartNextSet(started.workout.id, at(5 + elapsed))
+      await resumed.endRestAndStartNextSet(started.workout.id, at(10 + elapsed))
+      await resumed.updateWorkoutSet(second.id, {
+        completed: true,
+        liveCompletionAt: at(20 + elapsed),
+      })
+      expect(
+        (await resumed.getActiveWorkoutStructure())?.workout.activeRestTimer,
+      ).toMatchObject({ durationSeconds: 90 })
+      await resumed.completeWorkout({
+        workoutId: started.workout.id,
+        completedAt: at(30 + elapsed),
+      })
+      await expect(
+        database.workoutHistorySets.get(first.id),
+      ).resolves.toMatchObject({
+        restSecondsUsed: 45,
+        restElapsedSeconds: elapsed,
+      })
+    },
+  )
+
+  it('autofills an appended set after the first weight edit and restores it with the workout', async () => {
+    const program = await seedProgram(database)
+    const active = await createProgramRepository(database).activateTemplate(
+      program.template.id,
+    )
+    const workouts = createWorkoutRepository(database)
+    const started = await workouts.startWorkout({
+      activeCycleId: active.cycle.id,
+      dayId: active.days[0].id,
+      localDate: testLocalDate,
+    })
+    const added = await workouts.addSet(started.exercises[0].id)
+    await workouts.updateWorkoutSetMetricAndPropagate(
+      started.sets[0].id,
+      'weight',
+      105,
+    )
+    const restored =
+      await createWorkoutRepository(database).getActiveWorkoutStructure()
+    expect(
+      restored?.setsByExercise[started.exercises[0].id].at(-1),
+    ).toMatchObject({
+      id: added.id,
+      metricValues: { weight: 105 },
+      metricValueSources: { weight: 'auto' },
+    })
+  })
+
   it('prevents duplicate active workouts after one is already started', async () => {
     const program = await seedProgram(database)
     const active = await createProgramRepository(database).activateTemplate(
