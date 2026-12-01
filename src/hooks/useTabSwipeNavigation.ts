@@ -1,8 +1,15 @@
 import { useEffect, type RefObject } from 'react'
 
+import { friendsEnabled } from '@features/friends/friendsEnabled'
+
 // Left-to-right order of the primary tabs, matching the bottom navigation.
 // A left swipe advances to the next tab, a right swipe returns to the previous.
-export const TAB_SWIPE_ORDER = ['/', '/nutrition', '/training', '/run'] as const
+export const TAB_SWIPE_ORDER = [
+  '/',
+  '/nutrition',
+  '/training',
+  friendsEnabled ? '/friends' : '/run',
+] as const
 
 // A swipe must travel this far horizontally and stay dominantly horizontal
 // (versus the vertical drift of a normal scroll) before it changes tabs.

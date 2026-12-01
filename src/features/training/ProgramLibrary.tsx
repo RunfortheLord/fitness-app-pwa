@@ -17,6 +17,8 @@ import {
   SecondaryButton,
   SectionHeader,
 } from '@components/ui'
+import { ShareButton } from '@features/friends/ShareButton'
+import { programShare } from '@features/friends/shareData'
 import type { ProgramTemplate } from '@shared-types/app'
 
 import { formatTimestamp } from './exerciseMetadata'
@@ -71,6 +73,12 @@ function ProgramTemplateRow({
           <Trash2 aria-hidden="true" size={18} />
         </IconButton>
       </div>
+      <ShareButton
+        className="friends-program-share"
+        label="Share program"
+        accessibleLabel={`Share ${template.name}`}
+        load={() => programShare(template.id)}
+      />
     </div>
   )
 }

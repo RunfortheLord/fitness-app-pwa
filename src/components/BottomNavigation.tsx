@@ -1,7 +1,9 @@
-import { Dumbbell, Footprints, Home, Plus, Utensils } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { Dumbbell, Footprints, Home, Plus, Users, Utensils } from 'lucide-react'
+import { NavLink, useLocation } from 'react-router-dom'
 
 import { useLanguage } from '@components/languageContextValue'
+
+import { friendsEnabled } from '@features/friends/friendsEnabled'
 
 type BottomNavigationProps = {
   onAdd: () => void
@@ -13,6 +15,7 @@ export function BottomNavigation({
   trainingTo = '/training',
 }: BottomNavigationProps) {
   const { t } = useLanguage()
+  const { pathname } = useLocation()
   return (
     <nav className="bottom-nav" aria-label={t('Primary')}>
       <NavLink to="/" end className="bottom-nav-link">
@@ -31,13 +34,30 @@ export function BottomNavigation({
       >
         <Plus aria-hidden="true" size={28} />
       </button>
-      <NavLink to={trainingTo} className="bottom-nav-link">
+      <NavLink
+        to={trainingTo}
+        className={
+          friendsEnabled && pathname === '/run'
+            ? 'bottom-nav-link active'
+            : 'bottom-nav-link'
+        }
+        aria-current={
+          friendsEnabled && pathname === '/run' ? 'location' : undefined
+        }
+      >
         <Dumbbell aria-hidden="true" size={20} />
         <span>{t('Training')}</span>
       </NavLink>
-      <NavLink to="/run" className="bottom-nav-link">
-        <Footprints aria-hidden="true" size={20} />
-        <span>{t('Cardio')}</span>
+      <NavLink
+        to={friendsEnabled ? '/friends' : '/run'}
+        className="bottom-nav-link"
+      >
+        {friendsEnabled ? (
+          <Users aria-hidden="true" size={20} />
+        ) : (
+          <Footprints aria-hidden="true" size={20} />
+        )}
+        <span>{t(friendsEnabled ? 'Friends' : 'Cardio')}</span>
       </NavLink>
     </nav>
   )

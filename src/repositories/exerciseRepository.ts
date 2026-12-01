@@ -22,6 +22,7 @@ export type CreateExerciseInput = {
   trackingMethodId: TrackingMethodId
   bodyweightLoadMode?: BodyweightLoadMode
   bodyweightPercentage?: number | null
+  recordsRepsPerSide?: boolean
 }
 
 export type UpdateExerciseInput = Partial<CreateExerciseInput>
@@ -67,6 +68,7 @@ export function createExerciseRepository(database: TrainingLogDatabase = db) {
   function validateBodyweightLoad(input: {
     bodyweightLoadMode?: BodyweightLoadMode
     bodyweightPercentage?: number | null
+    recordsRepsPerSide?: boolean
   }) {
     if (
       input.bodyweightLoadMode === 'bodyweight_percentage_plus_external' &&
@@ -166,7 +168,7 @@ export function createExerciseRepository(database: TrainingLogDatabase = db) {
         primaryMuscleGroups: [],
         secondaryMuscleGroups: [],
         equipmentType: defaultEquipmentForTracking(input.trackingMethodId),
-        recordsRepsPerSide: false,
+        recordsRepsPerSide: input.recordsRepsPerSide ?? false,
         origin: 'custom',
         seedDataVersion: null,
         status: 'active',

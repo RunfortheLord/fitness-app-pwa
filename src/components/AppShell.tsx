@@ -653,6 +653,8 @@ function getRouteTitle(pathname: string, search = ''): string | null {
     return 'Live Workout'
   }
 
+  if (pathname.startsWith('/friends')) return 'Friends'
+
   if (pathname.startsWith('/run')) {
     return 'Run'
   }

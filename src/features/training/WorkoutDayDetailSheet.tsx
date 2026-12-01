@@ -8,6 +8,8 @@ import {
   SecondaryButton,
   ValidationMessage,
 } from '@components/ui'
+import { ShareButton } from '@features/friends/ShareButton'
+import { templateShare } from '@features/friends/shareData'
 import { formatLocalDate } from '@domain/dates'
 import { runRepository } from '@repositories/runRepository'
 import { workoutRepository } from '@repositories/workoutRepository'
@@ -150,6 +152,10 @@ export function WorkoutDayDetailPage({
               Start Workout
             </PrimaryButton>
           ) : null}
+          <ShareButton
+            label="Share template"
+            load={() => templateShare(selectedDay)}
+          />
           <SecondaryButton type="button" onClick={onEdit}>
             Edit program
           </SecondaryButton>

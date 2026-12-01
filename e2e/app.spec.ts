@@ -2,11 +2,17 @@ import type { Locator, Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
 
+const devFriends = process.env.VITE_DEPLOYMENT_CHANNEL === 'dev-stable'
+const lastTab = devFriends ? 'Friends' : 'Cardio'
+
 const routes = [
   { path: '/', title: 'Home', nav: 'Home' },
   { path: '/nutrition', title: 'Nutrition', nav: 'Nutrition' },
   { path: '/training', title: 'Current Program', nav: 'Training' },
-  { path: '/run', title: 'Run', nav: 'Cardio' },
+  { path: '/run', title: 'Run', nav: devFriends ? 'Training' : 'Cardio' },
+  ...(devFriends
+    ? [{ path: '/friends', title: 'Friends', nav: 'Friends' }]
+    : []),
   { path: '/calories', title: 'Calories' },
   { path: '/history', title: 'History' },
   { path: '/settings', title: 'Settings' },
@@ -101,7 +107,10 @@ for (const viewport of [
           if (route.nav) {
             await expect(
               page.getByRole('link', { name: route.nav }),
-            ).toHaveAttribute('aria-current', 'page')
+            ).toHaveAttribute(
+              'aria-current',
+              route.path === '/run' && devFriends ? 'location' : 'page',
+            )
           }
 
           const horizontalOverflow = await page.evaluate(
@@ -173,7 +182,9 @@ test(
     ).toBeVisible()
     await expect(page.getByText('Program library')).toBeVisible()
 
-    await page.getByRole('link', { name: 'Cardio' }).click()
+    await page
+      .getByRole('link', { name: devFriends ? 'Run' : 'Cardio', exact: true })
+      .click()
     await expect(
       page.getByRole('heading', { level: 1, name: 'Run' }),
     ).toBeVisible()
@@ -344,7 +355,7 @@ test('bottom navigation has exactly five controls and no History tab', async ({
     nav.getByRole('button', { name: 'Open quick actions' }),
   ).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Training' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Cardio' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: lastTab })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'History' })).toHaveCount(0)
   await expect(nav.locator('a,button')).toHaveCount(5)
   await expect

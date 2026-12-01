@@ -1,7 +1,9 @@
 import { createBrowserRouter } from 'react-router-dom'
 
+import { friendsEnabled } from '@features/friends/friendsEnabled'
 import { App } from '@app/App'
 import { ErrorBoundary } from '@app/ErrorBoundary'
+import { RunRedirect } from '@app/RunRedirect'
 import {
   CalorieInsightsPage,
   HistoryPage,
@@ -49,6 +51,19 @@ export const router = createBrowserRouter([
       { path: 'calories', element: <CalorieInsightsPage /> },
       { path: 'nutrition', element: <NutritionPage /> },
       { path: 'run', element: <RunPage /> },
+      { path: 'cardio', element: <RunRedirect /> },
+      { path: 'training/run', element: <RunRedirect /> },
+      ...(friendsEnabled
+        ? [
+            {
+              path: 'friends/:postId?',
+              lazy: async () => ({
+                Component: (await import('@features/friends/FriendsPage'))
+                  .FriendsPage,
+              }),
+            },
+          ]
+        : []),
       { path: 'training', element: <TrainingPage /> },
       { path: 'workout', element: <LiveWorkoutPage /> },
       { path: 'graphs', element: <HistoryPage /> },

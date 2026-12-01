@@ -6755,6 +6755,98 @@ body.keyboard-input-open .bottom-nav {
   color: var(--color-muted);
   font-size: 0.875rem;
 }
+
+.friends-stack {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.friends-tabs,
+.friends-dates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.friends-dates {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.friends-dates input {
+  min-width: 0;
+  width: 100%;
+}
+
+.friends-tabs [aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.friends-person,
+.friends-feed-item,
+.friends-run-link {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.65rem 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.friends-person,
+.friends-feed-item {
+  flex-direction: column;
+  border-bottom: 1px solid rgb(255 255 255 / 12%);
+}
+
+.friends-feed-item,
+.friends-run-link {
+  color: inherit;
+}
+
+.friends-person small,
+.friends-feed-item small {
+  display: block;
+}
+
+.friends-run-link {
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.friends-audience {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.friends-audience label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.friends-audience input[type='checkbox'] {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.friends-stack summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.friends-program-share {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .periodized-panel,
 .plan-form,
 .set-target-fields {

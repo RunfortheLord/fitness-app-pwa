@@ -2522,22 +2522,46 @@ export function createWorkoutRepository(
       return workouts[0]
     },
 
-    async listRecentCompletedWorkouts(limit = 5) {
-      const workouts = await database.workoutHistoryEntries.toArray()
-      const structures = await Promise.all(
-        workouts.map((workout) =>
-          loadWorkoutHistoryStructure(database, workout.id),
-        ),
+    async listCompletedWorkoutHistoryStructures(
+      range?: { start: string; end: string },
+      limit = Infinity,
+    ) {
+      return database.transaction(
+        'r',
+        [
+          database.workoutHistoryEntries,
+          database.workoutHistoryExercises,
+          database.workoutHistorySets,
+        ],
+        async () => {
+          const workouts = await (
+            range
+              ? database.workoutHistoryEntries
+                  .where('localDate')
+                  .between(range.start, range.end, true, true)
+              : database.workoutHistoryEntries
+          ).toArray()
+          workouts.sort(
+            (first, second) =>
+              second.localDate.localeCompare(first.localDate) ||
+              second.completedAt.localeCompare(first.completedAt),
+          )
+          const structures = await Promise.all(
+            workouts.map((workout) =>
+              loadWorkoutHistoryStructure(database, workout.id),
+            ),
+          )
+          return structures.filter(qualifiesForWorkoutHistory).slice(0, limit)
+        },
       )
-      return structures
-        .filter(qualifiesForWorkoutHistory)
-        .map((structure) => structure.workout)
-        .sort(
-          (first, second) =>
-            second.localDate.localeCompare(first.localDate) ||
-            second.completedAt.localeCompare(first.completedAt),
-        )
-        .slice(0, limit)
+    },
+
+    async listRecentCompletedWorkouts(limit = 5) {
+      const structures = await this.listCompletedWorkoutHistoryStructures(
+        undefined,
+        limit,
+      )
+      return structures.map((structure) => structure.workout)
     },
 
     async deleteWorkoutHistory(workoutId: string) {

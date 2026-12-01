@@ -31,6 +31,8 @@ import {
   StatusMessage,
 } from '@components/ui'
 import { getAppScrollTop, scrollAppTo } from '@components/appScroll'
+import { ShareButton } from '@features/friends/ShareButton'
+import { prShare, workoutShare } from '@features/friends/shareData'
 import { CalorieHistoryChart } from '@components/CalorieHistoryChart'
 import { DashboardContext } from '@components/dashboardContextValue'
 import { useLanguage } from '@components/languageContextValue'
@@ -523,6 +525,7 @@ export function HistoryPage() {
         {!selectedWorkout && !state.selectedRun ? (
           <section aria-label="History" className="history-card-section">
             {!isHomeHistory ? <h2>Completed activity</h2> : null}
+            <ShareButton label="Share history" />
             <SegmentedControl
               label="History sort"
               onChange={(value) =>
@@ -683,6 +686,10 @@ export function HistoryPage() {
 
         {selectedWorkout ? (
           <Card title={selectedWorkout.name}>
+            <ShareButton
+              label="Share workout"
+              load={() => workoutShare(selectedWorkout.id)}
+            />
             {summary ? (
               <div className="summary-grid">
                 <span>
@@ -998,6 +1005,8 @@ function StrengthGraphsView({
   const exercisePoints = points.filter(
     (point) => point.exerciseId === selectedExercise,
   )
+  const personalRecord =
+    listStrengthExerciseOptions(exercisePoints).at(0)?.allTimeBest
   const rangedPoints = filterStrengthPointsForRange({
     points: exercisePoints,
     range,
@@ -1083,6 +1092,12 @@ function StrengthGraphsView({
       ) : null}
       {graphCategory === 'strength' ? (
         <Card title="Strength Progress">
+          {personalRecord ? (
+            <ShareButton
+              label="Share PR"
+              load={() => prShare(personalRecord, weightUnit)}
+            />
+          ) : null}
           {status === 'loading' ? (
             <LoadingState label="Loading strength graphs" />
           ) : null}

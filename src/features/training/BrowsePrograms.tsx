@@ -1,3 +1,5 @@
+import { ShareButton } from '@features/friends/ShareButton'
+import { programShare } from '@features/friends/shareData'
 import { ArrowLeft, Dumbbell, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -198,6 +200,10 @@ export function ProgramPreviewPage({
       </div>
       {subtitle ? <p className="muted">{subtitle}</p> : null}
       {template.notes ? <p className="muted">{template.notes}</p> : null}
+      <ShareButton
+        label="Share program"
+        load={() => programShare(template.id)}
+      />
       <div className="row-actions">
         <SecondaryButton type="button" onClick={() => onActivate(template)}>
           Activate

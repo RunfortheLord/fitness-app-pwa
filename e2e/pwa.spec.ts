@@ -2,6 +2,11 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 
 import { expect, test } from './fixtures'
 
+const appName =
+  process.env.VITE_DEPLOYMENT_CHANNEL === 'dev-stable'
+    ? 'Vigorune Dev'
+    : 'Vigorune'
+
 test('production manifest exposes install metadata and icons', async ({
   page,
   request,
@@ -11,8 +16,8 @@ test('production manifest exposes install metadata and icons', async ({
 
   const manifest = await manifestResponse.json()
   expect(manifest).toMatchObject({
-    name: 'Vigorune',
-    short_name: 'Vigorune',
+    name: appName,
+    short_name: appName,
     display: 'standalone',
     orientation: 'portrait-primary',
     theme_color: '#101011',

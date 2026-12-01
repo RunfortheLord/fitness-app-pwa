@@ -1,6 +1,6 @@
-import { Plus } from 'lucide-react'
+import { Footprints, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
   IconButton,
@@ -9,6 +9,9 @@ import {
   SectionHeader,
   Toast,
 } from '@components/ui'
+import { ShareButton } from '@features/friends/ShareButton'
+import { activeProgramShare } from '@features/friends/shareData'
+import { friendsEnabled } from '@features/friends/friendsEnabled'
 import { useLanguage } from '@components/languageContextValue'
 import { useSubpageBackGesture } from '@hooks/useSubpageBackGesture'
 import { formatLocalDate } from '@domain/dates'
@@ -384,8 +387,18 @@ export function TrainingPage() {
     setSheet(null),
   )
 
+  const currentCycle = loadState.currentCycle
+
   return (
     <PageContainer>
+      {friendsEnabled &&
+      programView === 'main' &&
+      activeSheet?.type !== 'selectedDay' ? (
+        <Link className="friends-run-link" to="/run">
+          <Footprints aria-hidden="true" size={20} />
+          <span>{t('Run')}</span>
+        </Link>
+      ) : null}
       <Toast message={message} onDismiss={() => setMessage(null)} />
 
       {activeSheet?.type === 'selectedDay' ? (
@@ -450,6 +463,12 @@ export function TrainingPage() {
       ) : (
         <>
           <div id="active-program" className="training-section-anchor">
+            {currentCycle?.days.length ? (
+              <ShareButton
+                label="Share current program"
+                load={() => activeProgramShare(currentCycle)}
+              />
+            ) : null}
             <ProgramOverview
               currentCycle={loadState.currentCycle}
               exerciseLibrary={programExercises}
