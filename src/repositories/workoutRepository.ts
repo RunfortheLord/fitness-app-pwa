@@ -1,3 +1,5 @@
+import { defaultMachine, machineKey } from '@domain/defaultMachine'
+import { createSettingsRepository } from './settingsRepository'
 import { db, type TrainingLogDatabase } from '@db/database'
 import {
   qualifiesForWorkoutHistory,
@@ -183,6 +185,33 @@ export function createWorkoutRepository(
   testHooks: WorkoutRepositoryTestHooks = {},
   structuralChangeAppliers: StructuralChangeAppliers = {},
 ) {
+  async function isMachineExercise(exercise: WorkoutExercise) {
+    return Boolean(
+      exercise.exerciseId &&
+      (await database.exercises.get(exercise.exerciseId))?.equipmentType ===
+        'machine',
+    )
+  }
+
+  async function resolveMachineLabels(exercises: WorkoutExercise[]) {
+    const settings = await database.userSettings.get('settings')
+    if (
+      !settings?.machineDefaults &&
+      !exercises.some((row) => row.machineLabel)
+    )
+      return exercises
+    const records = await database.exercises.bulkGet(
+      exercises.map((row) => row.exerciseId ?? ''),
+    )
+    return exercises.map((row, index) => ({
+      ...row,
+      machineLabel:
+        records[index]?.equipmentType === 'machine'
+          ? row.machineLabel || defaultMachine(row, settings) || undefined
+          : undefined,
+    }))
+  }
+
   // Dedupe concurrent finish requests for the same workout. Finishing deletes
   // the active workout, so a second press mid-flight (for example after the
   // Live Workout screen unmounts and remounts) would otherwise throw
@@ -831,7 +860,7 @@ export function createWorkoutRepository(
 
       return {
         workout,
-        exercises,
+        exercises: await resolveMachineLabels(exercises),
         setsByExercise: mapSetsByExercise(exercises, sets),
         periodizationEnabled,
         sourcePrescriptionsByExercise: Object.fromEntries(
@@ -908,14 +937,38 @@ export function createWorkoutRepository(
       })
     },
 
-    async saveMachineLabel(id: string, label: string) {
+    isMachineExercise,
+
+    async saveMachineLabel(id: string, label: string, makeDefault = false) {
       const machineLabel = label.trim().replace(/\s+/g, ' ')
       if (machineLabel.length > 60) throw new Error('Use up to 60 characters.')
-      const changed = await database.workoutExercises.update(id, {
-        machineLabel: machineLabel || undefined,
-        updatedAt: new Date().toISOString(),
-      })
-      if (!changed) throw new Error('Exercise is no longer active.')
+      await database.transaction(
+        'rw',
+        [database.workoutExercises, database.userSettings, database.exercises],
+        async () => {
+          const exercise = await database.workoutExercises.get(id)
+          if (!exercise) throw new Error('Exercise is no longer active.')
+          if (!(await isMachineExercise(exercise)))
+            throw new Error('Only machine exercises support labels.')
+          const updatedAt = new Date().toISOString()
+          if (makeDefault) {
+            const settings =
+              await createSettingsRepository(database).ensureSettings()
+            const machineDefaults = { ...settings.machineDefaults }
+            const key = machineKey(exercise)
+            if (machineLabel) machineDefaults[key] = machineLabel
+            else delete machineDefaults[key]
+            await database.userSettings.update(settings.id, {
+              machineDefaults,
+              updatedAt,
+            })
+          }
+          await database.workoutExercises.update(id, {
+            machineLabel: makeDefault ? undefined : machineLabel || undefined,
+            updatedAt,
+          })
+        },
+      )
     },
 
     async exerciseSessions(current: WorkoutExercise) {
@@ -2056,11 +2109,9 @@ export function createWorkoutRepository(
           await database.workoutHistoryEntries.add(history)
           await testHooks.afterHistoryAdded?.()
 
-          await database.workoutHistoryExercises.bulkAdd(
-            exercises.map(
-              (exercise) => ({ ...exercise }) satisfies WorkoutHistoryExercise,
-            ),
-          )
+          const historyExercises: WorkoutHistoryExercise[] =
+            await resolveMachineLabels(exercises)
+          await database.workoutHistoryExercises.bulkAdd(historyExercises)
           await database.workoutHistorySets.bulkAdd(
             sets.map((set) => {
               const historySet: WorkoutHistorySet = {

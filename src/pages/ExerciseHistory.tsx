@@ -13,6 +13,7 @@ import {
   formatHistorySetMetric,
   historyMetricsForExercise,
 } from '@domain/historyDisplay'
+import { defaultMachine } from '@domain/defaultMachine'
 import { formatWeight } from '@domain/weightUnits'
 import { useWeightUnit } from '@hooks/useWeightUnit'
 import { settingsRepository } from '@repositories/settingsRepository'
@@ -21,7 +22,7 @@ import type { WorkoutExercise } from '@shared-types/app'
 
 type Props = {
   exercise: WorkoutExercise
-  onSave: (label: string) => Promise<void>
+  onSave: (label: string, makeDefault?: boolean) => Promise<void>
 }
 type Sessions = Awaited<ReturnType<typeof workoutRepository.exerciseSessions>>
 
@@ -52,22 +53,33 @@ export function ExerciseHistory({ exercise, onSave }: Props) {
 function HistoryContent({ exercise, onSave }: Props) {
   const { t } = useLanguage()
   const unit = useWeightUnit()
-  const [data, setData] = useState<{ sessions: Sessions; limit: number }>()
+  const [data, setData] = useState<{
+    sessions: Sessions
+    limit: number
+    isMachine: boolean
+  }>()
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [label, setLabel] = useState(exercise.machineLabel ?? '')
   const [draft, setDraft] = useState(label)
+  const [fallback, setFallback] = useState('')
   const [all, setAll] = useState(false)
   useEffect(() => {
     let active = true
     void Promise.all([
       workoutRepository.exerciseSessions(exercise),
       settingsRepository.getSettings(),
+      workoutRepository.isMachineExercise(exercise),
     ])
-      .then(([sessions, settings]) => {
-        if (active)
-          setData({ sessions, limit: settings?.exerciseHistoryLimit ?? 5 })
+      .then(([sessions, settings, isMachine]) => {
+        if (!active) return
+        setFallback(isMachine ? defaultMachine(exercise, settings) : '')
+        setData({
+          sessions,
+          isMachine,
+          limit: settings?.exerciseHistoryLimit ?? 5,
+        })
       })
       .catch(() => {
         if (active) setFailed(true)
@@ -80,6 +92,7 @@ function HistoryContent({ exercise, onSave }: Props) {
     ...new Set(
       [
         label,
+        fallback,
         ...(data?.sessions ?? []).flatMap((session) =>
           session.entries.map((row) => row.exercise.machineLabel ?? ''),
         ),
@@ -89,13 +102,19 @@ function HistoryContent({ exercise, onSave }: Props) {
   const clean = draft.trim().replace(/\s+/g, ' ')
   const selected =
     labels.find((name) => name.toLowerCase() === clean.toLowerCase()) ?? clean
-  async function save() {
+  async function save(makeDefault = false) {
     setSaving(true)
     setSaveError(false)
     try {
-      await onSave(selected)
-      setLabel(selected)
-      setDraft(selected)
+      if (makeDefault) {
+        await onSave(selected, true)
+        setFallback(selected)
+      } else {
+        await onSave(selected)
+      }
+      const next = makeDefault ? selected : selected || fallback
+      setLabel(next)
+      setDraft(next)
       setAll(false)
     } catch {
       setSaveError(true)
@@ -107,7 +126,11 @@ function HistoryContent({ exercise, onSave }: Props) {
     .map((session) => ({
       ...session,
       entries: session.entries.filter(
-        ({ exercise: row }) => all || !label || row.machineLabel === label,
+        ({ exercise: row }) =>
+          !data.isMachine ||
+          all ||
+          !label ||
+          (row.machineLabel || fallback) === label,
       ),
     }))
     .filter((session) => session.entries.length)
@@ -118,55 +141,88 @@ function HistoryContent({ exercise, onSave }: Props) {
       onKeyDown={(event) => event.stopPropagation()}
     >
       <h2>{exercise.exerciseSnapshot.exerciseName}</h2>
-      {labels.length > 0 ? (
-        <FormField id="saved-machine" label="Saved machines">
-          <select
-            disabled={saving}
-            id="saved-machine"
-            value={labels.includes(draft) ? draft : ''}
-            onChange={(event) => setDraft(event.currentTarget.value)}
+      {data?.isMachine ? (
+        <>
+          {labels.length > 0 ? (
+            <FormField id="saved-machine" label="Saved machines">
+              <select
+                disabled={saving || !data}
+                id="saved-machine"
+                value={labels.includes(draft) ? draft : ''}
+                onChange={(event) => setDraft(event.currentTarget.value)}
+              >
+                <option value="">{t('New or unlabeled')}</option>
+                {labels.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </FormField>
+          ) : null}
+          <FormField
+            id="machine-name"
+            label="Gym or machine for this exercise"
+            helpText="Applies to all sets of this exercise today. Autofill stays unchanged."
           >
-            <option value="">{t('New or unlabeled')}</option>
-            {labels.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </FormField>
-      ) : null}
-      <FormField
-        id="machine-name"
-        label="Gym or machine for this exercise"
-        helpText="Applies to all sets of this exercise today. Autofill stays unchanged."
-      >
-        <input
-          id="machine-name"
-          maxLength={60}
-          value={draft}
-          disabled={saving}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          placeholder={t('Downtown • Pec deck 2')}
-        />
-      </FormField>
-      {selected !== label ? (
-        <PrimaryButton
-          type="button"
-          disabled={saving}
-          onClick={() => void save()}
-        >
-          {selected ? t('Use this machine') : t('Remove label')}
-        </PrimaryButton>
-      ) : null}
-      {saveError ? <p role="alert">{t('Could not save machine.')}</p> : null}
-      <h3>{label && !all ? label : t('All machines')}</h3>
-      {label ? (
-        <label className="history-toggle">
-          <input
-            type="checkbox"
-            checked={all}
-            onChange={(event) => setAll(event.currentTarget.checked)}
-          />
-          {t('Show all machines')}
-        </label>
+            <input
+              id="machine-name"
+              maxLength={60}
+              value={draft}
+              disabled={saving || !data}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+              placeholder={t('Downtown • Pec deck 2')}
+            />
+          </FormField>
+          {fallback ? (
+            <p>
+              {t('Default machine')}: {fallback}
+            </p>
+          ) : null}
+          {selected !== label && (selected || label !== fallback) ? (
+            <PrimaryButton
+              type="button"
+              disabled={saving || !data}
+              onClick={() => void save()}
+            >
+              {selected
+                ? t('Use this machine')
+                : fallback
+                  ? t('Use default')
+                  : t('Remove label')}
+            </PrimaryButton>
+          ) : null}
+          {selected !== fallback ? (
+            <>
+              <PrimaryButton
+                type="button"
+                disabled={saving || !data}
+                onClick={() => void save(true)}
+              >
+                {selected
+                  ? t('Use today and set as default')
+                  : t('Clear default and label')}
+              </PrimaryButton>
+              <p>
+                {t(
+                  'The default applies to future workouts and all past unlabeled sets of this exercise. Labeled sets keep their machine.',
+                )}
+              </p>
+            </>
+          ) : null}
+          {saveError ? (
+            <p role="alert">{t('Could not save machine.')}</p>
+          ) : null}
+          <h3>{label && !all ? label : t('All machines')}</h3>
+          {label ? (
+            <label className="history-toggle">
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={(event) => setAll(event.currentTarget.checked)}
+              />
+              {t('Show all machines')}
+            </label>
+          ) : null}
+        </>
       ) : null}
       {failed ? (
         <p role="alert">{t('Could not load history. Reopen to retry.')}</p>
@@ -180,9 +236,11 @@ function HistoryContent({ exercise, onSave }: Props) {
             <strong>{formatHistoryDate(workout.localDate)}</strong>
             {entries.map(({ exercise: row, sets }) => (
               <div key={row.id}>
-                <p className="history-label">
-                  {row.machineLabel || t('Unlabeled')}
-                </p>
+                {data?.isMachine ? (
+                  <p className="history-label">
+                    {row.machineLabel || fallback || t('Unlabeled')}
+                  </p>
+                ) : null}
                 {sets.map((set) => {
                   const values = historyMetricsForExercise(row)
                     .map((metric) => {
