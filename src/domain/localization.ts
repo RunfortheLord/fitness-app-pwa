@@ -763,6 +763,12 @@ const spanishTranslations: Record<string, string> = {
     'Sesiones anteriores que se muestran al entrenar',
   'Could not save history limit.':
     'No se pudo guardar el límite del historial.',
+  'Default machine': 'Máquina predeterminada',
+  'Use default': 'Usar equipo predeterminado',
+  'Use today and set as default': 'Usar hoy y guardar como predeterminado',
+  'Clear default and label': 'Quitar equipo predeterminado y etiqueta',
+  'The default applies to future workouts and all past unlabeled sets of this exercise. Labeled sets keep their machine.':
+    'El equipo predeterminado se aplica a futuros entrenamientos y a todas las series anteriores sin etiqueta de este ejercicio. Las series etiquetadas conservan su equipo.',
   'Saved machines': 'Máquinas guardadas',
   'New or unlabeled': 'Nueva o sin etiqueta',
   'Gym or machine for this exercise': 'Gimnasio o máquina para este ejercicio',

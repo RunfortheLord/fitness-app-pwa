@@ -1286,9 +1286,13 @@ function LiveWorkoutPageContent() {
               )
             }
           }}
-          onSaveMachine={(label) =>
+          onSaveMachine={(label, makeDefault) =>
             trackWorkoutMutation(
-              workoutRepository.saveMachineLabel(activeExercise.id, label),
+              workoutRepository.saveMachineLabel(
+                activeExercise.id,
+                label,
+                makeDefault,
+              ),
             )
           }
           onSaveNotes={(notes) =>
@@ -1594,7 +1598,7 @@ function ExerciseWorkspace({
     value: { key: string; value: WorkoutSetMetricValue },
   ) => void
   onSetRir: (set: WorkoutSet, rir: number | null) => void
-  onSaveMachine: (label: string) => Promise<void>
+  onSaveMachine: (label: string, makeDefault?: boolean) => Promise<void>
   onSaveNotes: (notes: string) => Promise<unknown>
   onSavePrescription: (input: LivePrescriptionInput) => Promise<unknown>
   onSkip: (skipped: boolean) => void

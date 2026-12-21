@@ -102,6 +102,7 @@ export type UserSettings = {
   /** RIR fields and prompts hide everywhere when false. Defaults to false. */
   rirTrackingEnabled?: boolean
   /** How prior completed sets prefill a newly started workout. */
+  machineDefaults?: Record<string, string>
   exerciseHistoryLimit?: number
   workoutAutofillMode?: WorkoutAutofillMode
   /**
