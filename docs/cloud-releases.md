@@ -1,0 +1,47 @@
+# Vigorune from a phone
+
+Open Codex Cloud with RunfortheLord/fitness-app-pwa. Choose the dev branch for
+feature work. From a fresh cloud checkout use Node 24 and run
+`bash scripts/cloud-setup.sh`. Use the normal GitHub checks if the task does
+not have browser binaries. Do not copy personal device files, live user data,
+provider keys, or a local Vercel login into the repository.
+
+## Which version to change
+
+| Request                                  | Branch | Vercel project             | Installed origin                              |
+| ---------------------------------------- | ------ | -------------------------- | --------------------------------------------- |
+| Dev, testing, or a normal edit           | dev    | fitness-app-pwa-dev-stable | https://fitness-app-pwa-dev-stable.vercel.app |
+| User, stable, or approved public release | main   | fitness-app-pwa            | https://fitness-app-pwa-eight.vercel.app      |
+
+## Change dev
+
+1. Fetch the latest refs. Base the task branch on origin/dev. Keep all existing
+   dev work including Friends. If the cloud checkout opened on main, create
+   the task branch from origin/dev before making changes.
+2. Check the diff, run the checks in AGENTS.md, and open a pull request into
+   dev. If the request includes deploying to dev, merge the reviewed change
+   after checks pass. A pull request preview is temporary. Keep the installed
+   origin stable.
+3. Confirm Vercel branch tracking for the dev project, then check
+   /build-info.json on the installed dev origin for the expected commit and
+   Developer-Stable environment. Confirm the user build remains unchanged.
+   If the branch is not connected or the build fails, report the blocker.
+   Do not deploy using a personal computer or switch production projects.
+
+## Release to users
+
+1. Require a separate, explicit user release request. Compare the requested
+   revision to main. Report the features and migrations that would ship.
+   Never silently include unreleased dev features in a selective release.
+2. Use a release pull request into main. Use the approved dev revision for a
+   full release, or branch from main and apply only requested changes for a
+   selective release. Preserve local-first storage and data compatibility.
+   Test with isolated data. Run the full release gate from AGENTS.md before
+   merging. Keep developer flags and development databases out of user builds.
+3. Verify that the user project tracks main. Confirm the build hash and
+   Production environment on the user origin after the approved merge.
+   Do not move domains between projects or copy env values between them.
+4. Report the commit, checks, links and any remaining device checks. For a
+   rollback, identify the last known good deployment of the same project,
+   obtain release approval and use Vercel rollback. Reconcile Git with an
+   explicit revert after reviewing any data migrations. Never force-push.

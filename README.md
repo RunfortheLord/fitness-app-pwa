@@ -47,34 +47,10 @@ also runs against production preview through `npm run test:e2e`.
 
 ## Deployment
 
-The initial static preview host is Vercel. Use `npx` for the deployment CLI;
-do not install it globally.
-
-For routine changes that should reach the iPhone Home Screen PWA on the stable
-installed origin, run:
-
-```powershell
-npm run release:stable
-```
-
-This runs the full local check suite and deploys the passing build to the Vercel
-production origin. Use preview deployments only for temporary review URLs.
-
-1. Run `npm run build` and verify the output is written to `dist/`.
-2. Check authentication with `npx --yes vercel whoami`.
-3. If authentication is required, run `npx --yes vercel login` and stop until
-   login completes.
-4. Confirm the project does not require Vercel Authentication for preview URLs:
-   `npx --yes vercel project protection fitness-app-pwa`. If the preview would
-   show a Vercel Authentication interstitial, disable SSO deployment protection
-   for the preview project with
-   `npx --yes vercel project protection disable fitness-app-pwa --sso`.
-5. Create a preview deployment with
-   `npx --yes vercel deploy --target preview --yes`.
-6. Promote an accepted build to the existing production domain with the Vercel
-   project workflow so day-to-day phone use stays on one stable origin.
-7. Do not attach a new custom domain, enable analytics, add unrelated secrets,
-   or add paid services for the preview deployment.
+Use [the cloud release guide](docs/cloud-releases.md) for phone-initiated changes.
+Start from `dev` in a cloud checkout and run `bash scripts/cloud-setup.sh`.
+Use `main` only for reviewed user releases. The two installed PWAs keep
+separate origins and local data.
 
 `vercel.json` configures Vercel to run `npm run build`, publish `dist/`, and
 serve `index.html` for client-side routes such as `/nutrition`, `/training`,
@@ -181,14 +157,9 @@ npm run test:coverage
 npm run test:e2e
 npm run test:e2e:ui
 npm run check
-npm run deploy:preview
-npm run deploy:stable
-npm run release:stable
 ```
 
-`npm run check` runs the noninteractive required checks in sequence: typecheck, lint, format check, unit/component tests, Playwright tests, and build.
-`npm run release:stable` runs that same check sequence and deploys the result
-to the stable Vercel production origin used by the installed PWA.
+`npm run check` runs the noninteractive release checks. Follow the cloud release guide for deployment.
 
 ## Project Structure
 
