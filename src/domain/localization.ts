@@ -758,6 +758,28 @@ const spanishTranslations: Record<string, string> = {
   'Barcode scanner camera preview': 'Vista previa de la cámara del escáner',
   Exercise: 'Ejercicio',
   'Exercise name': 'Nombre del ejercicio',
+  'Exercise history': 'Historial del ejercicio',
+  'Past sessions to show during a workout':
+    'Sesiones anteriores que se muestran al entrenar',
+  'Could not save history limit.':
+    'No se pudo guardar el límite del historial.',
+  'Saved machines': 'Máquinas guardadas',
+  'New or unlabeled': 'Nueva o sin etiqueta',
+  'Gym or machine for this exercise': 'Gimnasio o máquina para este ejercicio',
+  'Applies to all sets of this exercise today. Autofill stays unchanged.':
+    'Se aplica a todas las series de este ejercicio de hoy. El autocompletado no cambia.',
+  'Downtown • Pec deck 2': 'Centro • Contractora 2',
+  'Use this machine': 'Usar esta máquina',
+  'Remove label': 'Quitar etiqueta',
+  'Could not save machine.': 'No se pudo guardar la máquina.',
+  'All machines': 'Todas las máquinas',
+  'Show all machines': 'Mostrar todas las máquinas',
+  'Could not load history. Reopen to retry.':
+    'No se pudo cargar el historial. Vuelve a abrirlo para reintentar.',
+  'Loading…': 'Cargando…',
+  'No completed sets yet.': 'Aún no hay series completadas.',
+  Unlabeled: 'Sin etiqueta',
+  Completed: 'Completado',
   'Exercise notes': 'Notas del ejercicio',
   'No exercise notes.': 'Sin notas del ejercicio.',
   'Exercise library': 'Biblioteca de ejercicios',

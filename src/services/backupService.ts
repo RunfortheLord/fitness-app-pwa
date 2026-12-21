@@ -281,6 +281,7 @@ const userSettingsSchema = z.object({
   selectedTimerSoundId: z.string().optional().default('rest-complete-chime'),
   timerBannersEnabled: z.boolean().optional().default(true),
   rirTrackingEnabled: z.boolean().optional().default(false),
+  exerciseHistoryLimit: z.number().int().min(1).max(10).optional(),
   workoutAutofillMode: z
     .enum(['history_copy', 'smart_progression'])
     .optional()
@@ -660,6 +661,7 @@ const workoutSchema = z.object({
   updatedAt: isoTimestampSchema,
 })
 const workoutExerciseSchema = z.object({
+  machineLabel: z.string().trim().max(60).optional(),
   id: idSchema,
   workoutId: idSchema,
   exerciseId: nullableId,

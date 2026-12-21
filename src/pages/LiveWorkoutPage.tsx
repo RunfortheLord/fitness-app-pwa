@@ -22,6 +22,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react'
+import { ExerciseHistory } from './ExerciseHistory'
 import { useNavigate } from 'react-router-dom'
 
 import {
@@ -1285,6 +1286,11 @@ function LiveWorkoutPageContent() {
               )
             }
           }}
+          onSaveMachine={(label) =>
+            trackWorkoutMutation(
+              workoutRepository.saveMachineLabel(activeExercise.id, label),
+            )
+          }
           onSaveNotes={(notes) =>
             trackWorkoutMutation(
               workoutRepository.updateWorkoutExerciseNotes(
@@ -1549,6 +1555,7 @@ function ExerciseWorkspace({
   onResumeRestTimer,
   onSetMetric,
   onSetRir,
+  onSaveMachine,
   onSaveNotes,
   onSavePrescription,
   onSkip,
@@ -1587,6 +1594,7 @@ function ExerciseWorkspace({
     value: { key: string; value: WorkoutSetMetricValue },
   ) => void
   onSetRir: (set: WorkoutSet, rir: number | null) => void
+  onSaveMachine: (label: string) => Promise<void>
   onSaveNotes: (notes: string) => Promise<unknown>
   onSavePrescription: (input: LivePrescriptionInput) => Promise<unknown>
   onSkip: (skipped: boolean) => void
@@ -1747,11 +1755,12 @@ function ExerciseWorkspace({
       >
         <div className="exercise-card-header">
           <div className="exercise-title-block">
-            <p className="eyebrow">
+            <p className="eyebrow" title={exercise.machineLabel}>
               {t('Exercise {current} of {total}', {
                 current: exerciseIndex + 1,
                 total: exerciseCount,
               })}
+              {exercise.machineLabel ? ' · ' + exercise.machineLabel : null}
             </p>
             <div className="exercise-title-line">
               <div className="exercise-title-main">
@@ -1848,6 +1857,11 @@ function ExerciseWorkspace({
         className="exercise-management-actions"
         aria-label={t('Exercise actions')}
       >
+        <ExerciseHistory
+          key={exercise.exerciseId ?? exercise.id}
+          exercise={exercise}
+          onSave={onSaveMachine}
+        />
         <SecondaryButton type="button" onClick={onAddExercise}>
           <Plus aria-hidden="true" size={16} />
           {t('Add Exercise')}
