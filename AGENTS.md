@@ -91,13 +91,10 @@
 - Run the full release gate before deploying to the stable Vercel production
   origin, before high-risk releases, or whenever the user explicitly asks for
   exhaustive validation.
-- When the user asks for an app change or update intended for phone/PWA use,
-  deploy to the isolated developer-stable PWA with
-  `npm run deploy:dev-stable` after the checks selected for the risk level have
-  passed.
-- Do not deploy to the stable PWA with `npm run deploy:stable` unless the user
-  explicitly asks to promote or implement all accumulated update changes on
-  stable. Use the full release gate before any stable deployment.
+- For a phone request, use the cloud workflow in docs/cloud-releases.md.
+  Target dev by default. Only promote an explicitly approved revision to main
+  after the full release gate. Never run an unlinked CLI production deploy.
+  Confirm the intended origin and its build metadata after a release.
 - Use the full release gate for high-risk changes and for changes touching
   deployment, persistence, service workers, or cross-browser behavior.
 - In the final response, state which checks were run. If a relevant check was
