@@ -1444,3 +1444,12 @@ The countdown uses the completed set’s rest override or the exercise default.
 completed set. Switching exercises leaves the countdown running. If the user
 logs the next completion without marking its start, history keeps the planned
 duration where applicable because the actual start time is unknown.
+
+## Default machine for exercise history
+
+Use the same exercise identity and tracking method as the history lookup.
+The default groups all older unlabeled sets without rewriting completed
+records. An explicit session label takes priority. On completion, save the
+effective equipment so a later default change preserves that session.
+Only exercises classified as machines offer these controls. Other exercises
+keep unfiltered history. Autofill is unchanged.
