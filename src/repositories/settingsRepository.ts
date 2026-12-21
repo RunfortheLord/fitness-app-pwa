@@ -55,6 +55,7 @@ export type SettingsRepository = {
   saveDefaultRestSeconds(seconds: number | null): Promise<UserSettings>
   saveWeightUnit(unit: WeightUnit): Promise<UserSettings>
   saveRirTrackingEnabled(enabled: boolean): Promise<UserSettings>
+  saveExerciseHistoryLimit(limit: number): Promise<void>
   saveWorkoutAutofillMode(mode: WorkoutAutofillMode): Promise<UserSettings>
   saveSmartProgressionExperienceLevel(
     level: ProgressionExperienceLevel,
@@ -313,6 +314,16 @@ export function createSettingsRepository(
       }
       await database.userSettings.put(updated)
       return updated
+    },
+
+    async saveExerciseHistoryLimit(limit) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 10)
+        throw new Error('Choose 1 to 10 sessions.')
+      const settings = await ensureSettings()
+      await database.userSettings.update(settings.id, {
+        exerciseHistoryLimit: limit,
+        updatedAt: new Date().toISOString(),
+      })
     },
 
     async saveWorkoutAutofillMode(mode) {

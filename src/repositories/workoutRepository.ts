@@ -167,6 +167,17 @@ export type StructuralChangeAppliers = {
   ) => Promise<void>
 }
 
+function groupHistoryRows<T>(rows: T[], key: (row: T) => string) {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    const id = key(row)
+    const group = groups.get(id)
+    if (group) group.push(row)
+    else groups.set(id, [row])
+  }
+  return groups
+}
+
 export function createWorkoutRepository(
   database: TrainingLogDatabase = db,
   testHooks: WorkoutRepositoryTestHooks = {},
@@ -895,6 +906,82 @@ export function createWorkoutRepository(
         await database.workouts.put(updated)
         return updated
       })
+    },
+
+    async saveMachineLabel(id: string, label: string) {
+      const machineLabel = label.trim().replace(/\s+/g, ' ')
+      if (machineLabel.length > 60) throw new Error('Use up to 60 characters.')
+      const changed = await database.workoutExercises.update(id, {
+        machineLabel: machineLabel || undefined,
+        updatedAt: new Date().toISOString(),
+      })
+      if (!changed) throw new Error('Exercise is no longer active.')
+    },
+
+    async exerciseSessions(current: WorkoutExercise) {
+      return database.transaction(
+        'r',
+        [
+          database.workoutHistoryExercises,
+          database.workoutHistoryEntries,
+          database.workoutHistorySets,
+        ],
+        async () => {
+          const rows = current.exerciseId
+            ? await database.workoutHistoryExercises
+                .where({ exerciseId: current.exerciseId })
+                .toArray()
+            : await database.workoutHistoryExercises
+                .filter(
+                  (row) =>
+                    !row.exerciseId &&
+                    row.exerciseSnapshot.exerciseName ===
+                      current.exerciseSnapshot.exerciseName,
+                )
+                .toArray()
+          const matches = rows
+            .filter(
+              (row) =>
+                !row.skipped &&
+                row.workoutId !== current.workoutId &&
+                row.exerciseSnapshot.trackingMethodId ===
+                  current.exerciseSnapshot.trackingMethodId,
+            )
+            .sort((a, b) => a.orderIndex - b.orderIndex)
+          if (!matches.length) return []
+          const [workouts, sets] = await Promise.all([
+            database.workoutHistoryEntries.bulkGet([
+              ...new Set(matches.map((row) => row.workoutId)),
+            ]),
+            database.workoutHistorySets
+              .where('workoutExerciseId')
+              .anyOf(matches.map((row) => row.id))
+              .filter((set) => set.completed)
+              .sortBy('setNumber'),
+          ])
+          const byExercise = groupHistoryRows(
+            sets,
+            (set) => set.workoutExerciseId,
+          )
+          const byWorkout = groupHistoryRows(matches, (row) => row.workoutId)
+          return workouts
+            .flatMap((workout) => {
+              if (!workout?.completedAt) return []
+              const entries = (byWorkout.get(workout.id) ?? []).flatMap(
+                (exercise) => {
+                  const performed = byExercise.get(exercise.id)
+                  return performed?.length
+                    ? [{ exercise, sets: performed }]
+                    : []
+                },
+              )
+              return entries.length ? [{ workout, entries }] : []
+            })
+            .sort((a, b) =>
+              b.workout.completedAt.localeCompare(a.workout.completedAt),
+            )
+        },
+      )
     },
 
     async updateWorkoutExerciseNotes(workoutExerciseId: string, notes: string) {
@@ -1652,6 +1739,7 @@ export function createWorkoutRepository(
           const previousExerciseId = current.exerciseId
           const updated: WorkoutExercise = {
             ...current,
+            machineLabel: undefined,
             exerciseId: replacement.id,
             exerciseSnapshot: snapshotExercise(replacement),
             replacementOfExerciseId:

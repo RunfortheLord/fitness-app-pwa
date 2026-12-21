@@ -174,6 +174,9 @@ export function SettingsPage() {
   const [rirTrackingMessage, setRirTrackingMessage] = useState<string | null>(
     null,
   )
+  const [historyLimit, setHistoryLimit] = useState(5)
+  const [limitError, setLimitError] = useState(false)
+  const [savingLimit, setSavingLimit] = useState(false)
   const [workoutAutofillMode, setWorkoutAutofillMode] =
     useState<WorkoutAutofillMode>('history_copy')
   const [workoutAutofillMessage, setWorkoutAutofillMessage] = useState<
@@ -251,6 +254,7 @@ export function SettingsPage() {
       )
       setWeightUnit(settings.weightUnit ?? 'lb')
       setRirTrackingEnabled(settings.rirTrackingEnabled ?? false)
+      setHistoryLimit(settings.exerciseHistoryLimit ?? 5)
       setWorkoutAutofillMode(settings.workoutAutofillMode ?? 'history_copy')
       setExperiencePrompted(
         settings.smartProgressionExperiencePrompted ?? false,
@@ -874,6 +878,36 @@ export function SettingsPage() {
             </FormField>
             {weightUnitMessage ? (
               <StatusMessage tone="success">{weightUnitMessage}</StatusMessage>
+            ) : null}
+            <FormField
+              id="exercise-history-limit"
+              label="Exercise history"
+              helpText="Past sessions to show during a workout"
+            >
+              <select
+                id="exercise-history-limit"
+                value={historyLimit}
+                disabled={savingLimit}
+                onChange={(event) => {
+                  const next = Number(event.currentTarget.value)
+                  setSavingLimit(true)
+                  setLimitError(false)
+                  void settingsRepository
+                    .saveExerciseHistoryLimit(next)
+                    .then(() => setHistoryLimit(next))
+                    .catch(() => setLimitError(true))
+                    .finally(() => setSavingLimit(false))
+                }}
+              >
+                {Array.from({ length: 10 }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            {limitError ? (
+              <p role="alert">{t('Could not save history limit.')}</p>
             ) : null}
             <FormField
               id="workout-autofill-mode"

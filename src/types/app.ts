@@ -102,6 +102,7 @@ export type UserSettings = {
   /** RIR fields and prompts hide everywhere when false. Defaults to false. */
   rirTrackingEnabled?: boolean
   /** How prior completed sets prefill a newly started workout. */
+  exerciseHistoryLimit?: number
   workoutAutofillMode?: WorkoutAutofillMode
   /**
    * Baseline experience level chosen when smart progression is first enabled.
@@ -669,6 +670,7 @@ export type WorkoutSourceSnapshot = {
 }
 
 export type WorkoutExercise = {
+  machineLabel?: string
   id: string
   workoutId: string
   exerciseId: string | null
