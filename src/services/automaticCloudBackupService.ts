@@ -140,6 +140,13 @@ export function createAutomaticCloudBackupService({
     )
   }
 
+  const listeners = new Set<(status: string) => void>()
+  let status = ''
+  function publish(next: string) {
+    status = next
+    for (const listener of listeners) listener(next)
+  }
+
   async function runBackup() {
     if (!active) {
       return
@@ -155,6 +162,7 @@ export function createAutomaticCloudBackupService({
       return
     }
 
+    publish('Pending')
     backupInFlight = true
     backupQueued = false
     immediateBackupQueued = false
@@ -167,6 +175,7 @@ export function createAutomaticCloudBackupService({
         backupBlocked = true
         backupQueued = true
         if (active) {
+          publish('Review conflict')
           callbacks.onBlocked?.()
         }
         return
@@ -174,6 +183,7 @@ export function createAutomaticCloudBackupService({
 
       backupBlocked = false
       await backupToCloud()
+      if (active) publish('Saved')
       markBackupSucceeded(Date.now())
       if (active) {
         callbacks.onSuccess?.()
@@ -183,10 +193,12 @@ export function createAutomaticCloudBackupService({
         automaticBackupAllowed = false
         backupBlocked = true
         backupQueued = true
-        callbacks.onBlocked?.()
+        publish('Review conflict')
+          callbacks.onBlocked?.()
         return
       }
       if (active) {
+        publish('Backup failed')
         firstFailureAt ??= Date.now()
         backupQueued = true
         if (await isBackupStale()) {
@@ -214,6 +226,7 @@ export function createAutomaticCloudBackupService({
   }
 
   function handleMutation() {
+    publish('Pending')
     if (backupBlocked) {
       automaticBackupAllowed = null
     }
@@ -240,7 +253,16 @@ export function createAutomaticCloudBackupService({
   }
 
   return {
+    subscribe(listener: (status: string) => void) {
+      listeners.add(listener)
+      listener(status)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+
     markCurrentDeviceSafe() {
+      publish('')
       automaticBackupAllowed = true
       backupBlocked = false
       backupQueued = false
@@ -256,6 +278,7 @@ export function createAutomaticCloudBackupService({
       }
 
       active = true
+      publish('')
       automaticBackupAllowed = null
       backupBlocked = false
       backupQueued = false

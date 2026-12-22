@@ -347,6 +347,7 @@ describe('cloudSyncService', () => {
       stop = service.start({ onSuccess })
       await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(2))
       expect(write).toHaveBeenCalledTimes(2)
+      expect((await cloudSyncService.getCloudBackupInfo())?.versions).toHaveLength(1)
     } finally {
       stop()
     }
@@ -365,6 +366,28 @@ describe('cloudSyncService', () => {
       cloudSyncService.backupToCloud(second.updatedAt),
     ).rejects.toThrow('Another device')
   })
+  it('keeps a legacy backup, rotates three versions and rejects stale previews', async () => {
+    const { backup } = await backupService.createJsonBackup()
+    const legacy = '2025-01-01T00:00:00.000Z'
+    mockVersionedCloud({
+      updated_at: legacy,
+      snapshot: { ...backup, exportedAt: legacy },
+    })
+    const first = await cloudSyncService.backupToCloud(legacy)
+    expect(first.versions).toEqual([legacy])
+    const expected = [first.exportedAt, legacy]
+    for (let index = 0; index < 4; index++) {
+      const next = await cloudSyncService.backupToCloud()
+      expect(next.versions).toEqual(expected.slice(0, 3))
+      expected.unshift(next.exportedAt)
+    }
+    const info = await cloudSyncService.getCloudBackupInfo()
+    expect(info?.versions).toEqual(expected.slice(1, 4))
+    expect(Object.keys(info?.versionCounts ?? {})).toHaveLength(3)
+    await expect(cloudSyncService.restoreFromCloud(undefined, first.updatedAt)).rejects.toThrow('Another device')
+    await expect(cloudSyncService.backupToCloud(first.updatedAt)).rejects.toThrow('Another device')
+  })
+
   it('rejects an oversized snapshot before opening the backups table', async () => {
     vi.spyOn(backupService, 'createCloudBackup').mockResolvedValue({
       backup: {
@@ -390,9 +413,9 @@ function mockSelectRow(row: unknown) {
   return select
 }
 
-function mockVersionedCloud() {
+function mockVersionedCloud(initial?: { updated_at: string; snapshot: unknown }) {
   type Row = { updated_at: string; snapshot: unknown }
-  let current: Row | null = null
+  let current: Row | null = initial ?? null
   let conflict = false
   const write = vi.fn((row: Row) => {
     const result = {

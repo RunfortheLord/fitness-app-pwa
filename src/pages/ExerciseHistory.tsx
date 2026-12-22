@@ -154,7 +154,7 @@ function HistoryContent({ exercise, onSave }: Props) {
                   const name = event.currentTarget.value
                   if (name) void save(false, name)
                   else setDraft('')
-                }
+                }}
               >
                 <option value="">{t('New or unlabeled')}</option>
                 {labels.map((name) => (

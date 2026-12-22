@@ -33,7 +33,8 @@ import type {
   WeightUnit,
   WorkoutAutofillMode,
 } from '@shared-types/app'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FileArchive, FileJson, FileUp, CloudUpload, CloudDownload, LogOut, LogIn, Undo2, History, CloudOff, Trash2, UserMinus, Check } from 'lucide-react'
+import './data.css'
 import { useAuth } from '@hooks/useAuth'
 import { useDashboardContext } from '@hooks/useDashboardContext'
 import { useSubpageBackGesture } from '@hooks/useSubpageBackGesture'
@@ -126,6 +127,10 @@ export function SettingsPage() {
     null,
   )
   const [version, setVersion] = useState('')
+  const [deleted, setDeleted] = useState(false)
+  const [deviceCopy, setDeviceCopy] = useState(false)
+  const [automatic, setAutomatic] = useState('')
+  const [revision, setRevision] = useState(0)
   const [pendingBackup, setPendingBackup] = useState<JsonBackup | null>(null)
   const [isCloudBackupConfirmOpen, setIsCloudBackupConfirmOpen] =
     useState(false)
@@ -208,6 +213,12 @@ export function SettingsPage() {
   const { refreshDashboard } = useDashboardContext()
   const visibleCloudBackupInfo =
     authStatus === 'signedIn' && isOnline ? cloudBackupInfo : null
+  const backupState = !isOnline ? 'Offline' : authStatus !== 'signedIn' ? 'Local only' : cloudBusy ? 'Pending' : cloudError ? 'Backup error' : automatic || (visibleCloudBackupInfo ? 'Backed up' : 'No cloud backup loaded')
+  const versions = visibleCloudBackupInfo ? [
+    {at:visibleCloudBackupInfo.updatedAt, count:visibleCloudBackupInfo.recordCount, value:''},
+    ...(visibleCloudBackupInfo.versions ?? []).map(at => ({at, value:at, count:visibleCloudBackupInfo.versionCounts?.[at]})),
+  ] : []
+  const preview = versions.find(row => row.value === version)
   const usesNativeSystemSound = supportsNativeRestTimerNotifications()
   const usesWebPushSystemSound =
     !usesNativeSystemSound && supportsWebPushRestTimerNotifications()
@@ -232,6 +243,30 @@ export function SettingsPage() {
     whatsNewOpen && requestedSection !== 'whats-new',
     closeWhatsNewSubpage,
   )
+
+  useEffect(() => {
+    if (settingsSection !== 'data') return
+    let active = true
+    void workoutRepository.hasDeletedWorkout().then(value => {
+      if (active) setDeleted(value)
+    }).catch(() => {if (active) setDeleted(false)})
+    void backupService.previewRecoveryPoint().then(value => {
+      if (active) setDeviceCopy(Boolean(value?.ok))
+    }).catch(() => {if (active) setDeviceCopy(false)})
+    return () => {active = false}
+  }, [settingsSection])
+
+  useEffect(() => automaticCloudBackupService.subscribe((status) => {
+    setAutomatic(status === 'Saved' ? '' : status)
+    if (status === 'Saved') {
+      setRevision(value => value + 1)
+      setIsCloudRestoreConfirmOpen(false)
+      setIsCloudBackupConfirmOpen(false)
+      setCloudRestoreConfirmation('')
+      setCloudBackupConfirmation('')
+      setVersion('')
+    }
+  }), [])
 
   useEffect(() => {
     if (requestedSection === 'whats-new') {
@@ -319,7 +354,8 @@ export function SettingsPage() {
       .getCloudBackupInfo()
       .then((info) => {
         if (isCurrent) {
-          setCloudBackupInfo(info)
+          setVersion('')
+      setCloudBackupInfo(info)
           setCloudError(null)
         }
       })
@@ -332,7 +368,7 @@ export function SettingsPage() {
     return () => {
       isCurrent = false
     }
-  }, [authStatus, isOnline])
+  }, [authStatus, isOnline, revision, user?.id])
 
   useEffect(() => {
     if (typeof fetch !== 'function') {
@@ -607,6 +643,7 @@ export function SettingsPage() {
         visibleCloudBackupInfo?.updatedAt ?? null,
       )
       automaticCloudBackupService.markCurrentDeviceSafe()
+      setVersion('')
       setCloudBackupInfo(info)
       setCloudMessage('Cloud backup saved.')
     } catch (caught) {
@@ -1190,39 +1227,38 @@ export function SettingsPage() {
       {settingsSection === 'data' ? (
         <>
           <SectionHeader title="Local data" />
-          <Card>
-            <p className="muted">
-              {t(
-                'Local backup files and ZIP exports stay on this device unless you use the separate cloud backup controls below.',
-              )}
-            </p>
+          <Card className="data-panel">
             <dl className="settings-list">
               <div>
                 <dt>{t('Device storage')}</dt>
                 <dd>{storagePersistenceLabel(storagePersistenceStatus)}</dd>
               </div>
             </dl>
-            <div className="button-row">
-              <PrimaryButton
+            <div className="data-actions">
+              <SecondaryButton
                 disabled={isFitnessDataExporting}
                 type="button"
                 onClick={exportCsvArchive}
               >
+                <FileArchive aria-hidden="true" size={18} />
                 {isFitnessDataExporting
                   ? t('Exporting fitness data…')
                   : t('Export all fitness data')}
-              </PrimaryButton>
+              </SecondaryButton>
               <SecondaryButton type="button" onClick={exportJsonBackup}>
-                Export JSON backup
+                <FileJson aria-hidden="true" size={18} />
+                {t('Export JSON backup')}
               </SecondaryButton>
               <SecondaryButton
                 disabled={isDestructiveOperationRunning}
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
               >
-                Restore JSON
+                <FileUp aria-hidden="true" size={18} />
+                {t('Restore JSON backup')}
               </SecondaryButton>
             </div>
+            <small>Local backup files and ZIP exports stay on this device.</small>
             <input
               ref={fileInputRef}
               aria-label="Restore JSON backup file"
@@ -1233,98 +1269,35 @@ export function SettingsPage() {
                 void parseRestoreFile(event.target.files?.[0])
               }}
             />
-            <details>
-              <summary>Recovery options</summary>
-              <p className="muted">
-                This device keeps the last deleted workout and one restore point
-                before replacing data. Clearing all data removes both.
-              </p>
-              <div className="button-row">
-                <SecondaryButton
-                  type="button"
-                  disabled={isDestructiveOperationRunning}
-                  onClick={async () => {
-                    setOperationError(null)
-                    try {
-                      await workoutRepository.recoverDeletedWorkout()
-                      refreshDashboard()
-                      window.location.reload()
-                    } catch {
-                      setOperationError(
-                        'No workout could be recovered. Existing records were preserved.',
-                      )
-                    }
-                  }}
-                >
-                  Recover last deleted workout
-                </SecondaryButton>
-                <SecondaryButton
-                  type="button"
-                  disabled={isDestructiveOperationRunning}
-                  onClick={async () => {
-                    setOperationError(null)
-                    try {
-                      const result = await backupService.previewRecoveryPoint()
-                      if (!result?.ok) {
-                        setOperationError(
-                          'No valid restore point is available on this device.',
-                        )
-                        return
-                      }
-                      setRestorePreview(result.preview)
-                      setPendingBackup(result.backup)
-                      setRestoreConfirmation('')
-                      setIsRestoreConfirmOpen(true)
-                    } catch {
-                      setOperationError('Could not open the restore point.')
-                    }
-                  }}
-                >
-                  Preview data before last restore
-                </SecondaryButton>
-              </div>
-            </details>
             {restorePreview ? <ImportPreview preview={restorePreview} /> : null}
-            <div className="button-row settings-clear-all-row">
-              <SecondaryButton
-                className="button-danger"
-                disabled={isDestructiveOperationRunning}
-                type="button"
-                onClick={() => setIsClearConfirmOpen(true)}
-              >
-                Clear all data
-              </SecondaryButton>
-            </div>
           </Card>
-
           <SectionHeader title="Cloud backup" />
-          <Card className="cloud-backup-card">
-            <p className="muted">
-              {t(
-                'Signed-in data is backed up automatically about every fifteen minutes after changes and when the app opens. Local data remains usable while signed out or offline.',
-              )}
-            </p>
-            <p className="muted">
-              When cloud backup is enabled, a readable fitness snapshot and
-              daily calorie totals leave this device and are stored for the
-              signed-in account. Camera photos and API keys are not included.
-            </p>
-            <p className="muted" role="status">
-              {!isOnline
-                ? 'Offline · local data available'
-                : authStatus !== 'signedIn'
-                  ? 'Local only'
-                  : visibleCloudBackupInfo
-                    ? 'Cloud backup available · ' +
-                      (visibleCloudBackupInfo.versions?.length ?? 0) +
-                      ' earlier versions'
-                    : 'No cloud backup loaded'}
-            </p>
-            {!isOnline ? (
-              <StatusMessage tone="warning">
-                Cloud backup is unavailable offline. Local app data still works
-                on this device.
-              </StatusMessage>
+          <Card className="data-panel">
+            <dl className="settings-list">
+              <div>
+                <dt>{t('Account')}</dt>
+                <dd>
+                  {authStatus === 'loading'
+                    ? t('Checking sign-in')
+                    : user?.email
+                      ? user.email
+                      : t('Not signed in')}
+                </dd>
+              </div>
+            </dl>
+            <p role="status" className="backup-state" data-state={backupState}>{backupState}</p>
+            {visibleCloudBackupInfo ? (
+              <div role="group" aria-label="Available backup versions" className="backup-versions">
+                <strong>Available backup versions</strong>
+                {versions.map(({at, count, value}, index) => (
+                  <button key={value} type="button" aria-pressed={version === value}
+                    onClick={() => {setVersion(value); setCloudRestoreConfirmation('')}}>
+                    <span>{index ? 'Previous ' + index : 'Current'}<small>{formatCloudTimestamp(at)}{count !== undefined ? ' · ' + count + ' records' : ''}</small></span>
+                    {version === value && <Check size={18} aria-hidden="true" />}
+                  </button>
+                ))}
+                {versions.length === 1 && <small>Earlier versions appear as you create more backups, space permitting.</small>}
+              </div>
             ) : null}
             {cloudMessage ? (
               <StatusMessage tone="success">{cloudMessage}</StatusMessage>
@@ -1354,44 +1327,26 @@ export function SettingsPage() {
             {cloudError ? (
               <StatusMessage tone="warning">{cloudError}</StatusMessage>
             ) : null}
-            <dl className="settings-list">
-              <div>
-                <dt>{t('Account')}</dt>
-                <dd>
-                  {authStatus === 'loading'
-                    ? t('Checking sign-in')
-                    : user?.email
-                      ? user.email
-                      : t('Not signed in')}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Last cloud backup')}</dt>
-                <dd>
-                  {visibleCloudBackupInfo
-                    ? `${formatCloudTimestamp(visibleCloudBackupInfo.updatedAt)} · ${visibleCloudBackupInfo.recordCount} records`
-                    : t('No cloud backup loaded')}
-                </dd>
-              </div>
-            </dl>
-            <div className="button-row">
+            <div className="data-actions">
               {authStatus === 'signedIn' ? (
                 <>
-                  <PrimaryButton
+                  <SecondaryButton
                     disabled={cloudBusy || !isOnline}
                     type="button"
                     onClick={() => setIsCloudBackupConfirmOpen(true)}
                   >
+                    <CloudUpload aria-hidden="true" size={18} />
                     {cloudBusy ? 'Working' : 'Back up now'}
-                  </PrimaryButton>
+                  </SecondaryButton>
                   <SecondaryButton
-                    disabled={cloudBusy || !isOnline}
+                    disabled={cloudBusy || !visibleCloudBackupInfo}
                     type="button"
                     onClick={() => {
-                      setVersion('')
+                      setCloudRestoreConfirmation('')
                       setIsCloudRestoreConfirmOpen(true)
                     }}
                   >
+                    <CloudDownload aria-hidden="true" size={18} />
                     Restore from cloud
                   </SecondaryButton>
                   <SecondaryButton
@@ -1399,44 +1354,114 @@ export function SettingsPage() {
                     type="button"
                     onClick={() => void signOutFromCloud()}
                   >
+                    <LogOut aria-hidden="true" size={18} />
                     Sign out
-                  </SecondaryButton>
-                  <SecondaryButton
-                    className="button-danger"
-                    disabled={cloudBusy || !isOnline}
-                    type="button"
-                    onClick={() => setIsCloudDeleteConfirmOpen(true)}
-                  >
-                    Delete cloud data
-                  </SecondaryButton>
-                  <SecondaryButton
-                    className="button-danger"
-                    disabled={cloudBusy || !isOnline}
-                    type="button"
-                    onClick={() => setIsAccountDeleteConfirmOpen(true)}
-                  >
-                    Delete account
                   </SecondaryButton>
                 </>
               ) : (
                 <>
-                  <PrimaryButton
+                  <SecondaryButton
                     disabled={authStatus === 'loading' || !isOnline}
                     type="button"
                     onClick={() => void startAppleSignIn()}
                   >
+                    <LogIn aria-hidden="true" size={18} />
                     Sign in with Apple
-                  </PrimaryButton>
+                  </SecondaryButton>
                   <SecondaryButton
                     disabled={authStatus === 'loading' || !isOnline}
                     type="button"
                     onClick={() => void startGoogleSignIn()}
                   >
+                    <LogIn aria-hidden="true" size={18} />
                     Sign in with Google
                   </SecondaryButton>
                 </>
               )}
             </div>
+            <small>When signed in, backups run on open and about 15 minutes after changes. Readable fitness data and daily calorie totals are stored in the cloud. Photos and API keys stay out of backups.</small>
+          </Card>
+          <SectionHeader title="Recovery" />
+          <Card className="data-panel">
+            <div className="data-actions">
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning || !deleted}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      await workoutRepository.recoverDeletedWorkout()
+                      refreshDashboard()
+                      window.location.reload()
+                    } catch {
+                      setOperationError(
+                        'No workout could be recovered. Existing records were preserved.',
+                      )
+                    }
+                  }}
+                >
+                  <Undo2 aria-hidden="true" size={18} />
+                  <span>Recover last deleted workout{!deleted && <small>No deleted workout on this device</small>}</span>
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning || !deviceCopy}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      const result = await backupService.previewRecoveryPoint()
+                      if (!result?.ok) {
+                        setOperationError(
+                          'No valid restore point is available on this device.',
+                        )
+                        return
+                      }
+                      setRestorePreview(result.preview)
+                      setPendingBackup(result.backup)
+                      setRestoreConfirmation('')
+                      setIsRestoreConfirmOpen(true)
+                    } catch {
+                      setOperationError('Could not open the restore point.')
+                    }
+                  }}
+                >
+                  <History aria-hidden="true" size={18} />
+                  <span>Restore previous device data<small>{deviceCopy ? 'Preview data before last restore' : 'No previous restore on this device'}</small></span>
+                </SecondaryButton>
+            </div>
+          </Card>
+          <SectionHeader title="Danger zone" />
+          <Card className="data-panel data-danger">
+            <div className="data-actions">
+                  <SecondaryButton
+                    className="button-danger"
+                    disabled={cloudBusy || !isOnline || authStatus !== 'signedIn'}
+                    type="button"
+                    onClick={() => setIsCloudDeleteConfirmOpen(true)}
+                  >
+                    <CloudOff aria-hidden="true" size={18} />
+                    Delete cloud data
+                  </SecondaryButton>
+              <SecondaryButton
+                className="button-danger"
+                disabled={isDestructiveOperationRunning}
+                type="button"
+                onClick={() => setIsClearConfirmOpen(true)}
+              >
+                <Trash2 aria-hidden="true" size={18} />
+                {t('Clear local data')}
+              </SecondaryButton>
+                  <SecondaryButton
+                    className="button-danger"
+                    disabled={cloudBusy || !isOnline || authStatus !== 'signedIn'}
+                    type="button"
+                    onClick={() => setIsAccountDeleteConfirmOpen(true)}
+                  >
+                    <UserMinus aria-hidden="true" size={18} />
+                    Delete account
+                  </SecondaryButton>
+            </div>
+            <small>Clearing local data also removes both recovery points.</small>
           </Card>
         </>
       ) : null}
@@ -1644,6 +1669,7 @@ export function SettingsPage() {
             </select>
           </FormField>
         ) : null}
+        {preview && <p>{version ? 'Previous' : 'Current'} · {formatCloudTimestamp(preview.at)}{preview.count !== undefined ? ' · ' + preview.count + ' records' : ''}</p>}
         <FormField id="cloud-restore-confirmation" label="Confirmation">
           <input
             id="cloud-restore-confirmation"
@@ -1881,7 +1907,7 @@ function formatCloudTimestamp(timestamp: string) {
   }
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'medium',
   }).format(parsed)
 }
 

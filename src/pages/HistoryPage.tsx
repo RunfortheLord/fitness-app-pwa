@@ -615,7 +615,7 @@ export function HistoryPage() {
                             {formatRunDuration(item.run.elapsedSeconds)} ·{' '}
                             {formatPace(
                               item.run.averageMovingPaceSecondsPerMile,
-                            )}</>}
+                                )}
                           </small>
                         </span>
                         {selectionMode ? (
@@ -731,7 +731,7 @@ export function HistoryPage() {
                   exercise={exercise}
                   key={exercise.id}
                   sets={state.setsByExercise[exercise.id] ?? []}
-                />}
+                  />
               ))}
             </div>
           </Card>
@@ -1172,7 +1172,7 @@ function StrengthGraphsView({
                   )
                 }
                 selectedPoint={selectedPoint}
-              />
+              />}
               <p className="muted">
                 {strengthMetric === 'volume'
                   ? strengthVolumeDescriptionText()
@@ -1263,7 +1263,7 @@ function StrengthExercisePicker({
                       : formatEstimatedWeight(
                           option.allTimeBest.estimatedOneRepMax!,
                           weightUnit,
-                        )}
+                        )}</>}
                   </small>
                 </button>
               ))}

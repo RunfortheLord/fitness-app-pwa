@@ -1765,7 +1765,7 @@ test('settings exposes local data controls and validates malformed restore files
   await expect(page.getByLabel('Import preview')).toBeVisible()
   await expect(page.getByText(/not valid JSON/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Clear all data' }).click()
+  await page.getByRole('button', { name: 'Clear local data' }).click()
   await expect(
     page.getByRole('dialog', { name: 'Clear all data?' }),
   ).toBeVisible()
@@ -2035,7 +2035,7 @@ test('completes the release workflow through backup restore', async ({
   const backupPath = testInfo.outputPath(download.suggestedFilename())
   await download.saveAs(backupPath)
 
-  await page.getByRole('button', { name: 'Clear all data' }).click()
+  await page.getByRole('button', { name: 'Clear local data' }).click()
   const clearDialog = page.getByRole('dialog', { name: 'Clear all data?' })
   await clearDialog.getByLabel('Confirmation').fill('DELETE')
   await clearDialog.getByRole('button', { name: 'Delete local data' }).click()
