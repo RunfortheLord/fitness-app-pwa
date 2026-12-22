@@ -250,24 +250,46 @@ describe('HistoryPage', () => {
     const user = userEvent.setup()
     const repository = createWorkoutRepository(db)
     const program = await seedProgram(db)
-    const active = await createProgramRepository(db).activateTemplate(program.template.id)
-    await db.exercises.update(active.exercises[0].exerciseId, {equipmentType:'machine'})
-    for (const [name,reps] of [['Home',10],['Travel',15]] as const) {
-      const session = await repository.startWorkout({activeCycleId:active.cycle.id, dayId:active.days[0].id,localDate:testLocalDate})
-      await repository.saveMachineLabel(session.exercises[0].id,name,name==='Home')
-      await repository.updateWorkoutSet(session.sets[0].id,{metricValues:{weight:100,reps},completed:true})
-      await repository.completeWorkout({workoutId:session.workout.id})
+    const active = await createProgramRepository(db).activateTemplate(
+      program.template.id,
+    )
+    await db.exercises.update(active.exercises[0].exerciseId, {
+      equipmentType: 'machine',
+    })
+    for (const [name, reps] of [
+      ['Home', 10],
+      ['Travel', 15],
+    ] as const) {
+      const session = await repository.startWorkout({
+        activeCycleId: active.cycle.id,
+        dayId: active.days[0].id,
+        localDate: testLocalDate,
+      })
+      await repository.saveMachineLabel(
+        session.exercises[0].id,
+        name,
+        name === 'Home',
+      )
+      await repository.updateWorkoutSet(session.sets[0].id, {
+        metricValues: { weight: 100, reps },
+        completed: true,
+      })
+      await repository.completeWorkout({ workoutId: session.workout.id })
     }
     renderHistory('/history?view=graphs')
     const selector = await screen.findByLabelText('Machine')
     expect(selector).toHaveDisplayValue('Home')
-    await user.click(screen.getByRole('button',{name:'All'}))
+    await user.click(screen.getByRole('button', { name: 'All' }))
     await user.selectOptions(selector, 'Travel')
     expect(screen.getByText('No eligible estimate')).toBeInTheDocument()
-    await user.click(screen.getByRole('button',{name:'Total volume'}))
-    expect(screen.getByRole('button',{name:/1,500 lb total volume/})).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Total volume' }))
+    expect(
+      screen.getByRole('button', { name: /1,500 lb total volume/ }),
+    ).toBeInTheDocument()
     await user.selectOptions(selector, 'all')
-    expect(screen.getAllByRole('button',{name:/lb total volume/})).toHaveLength(2)
+    expect(
+      screen.getAllByRole('button', { name: /lb total volume/ }),
+    ).toHaveLength(2)
   })
 
   it('graphs total completed-set volume per exercise and workout', async () => {

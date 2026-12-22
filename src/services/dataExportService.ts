@@ -24,7 +24,7 @@ const knownWorkoutMetricKeys = new Set([
   'bodyweight',
 ])
 
-type BackupTableName = keyof BackupData
+type BackupTableName = Exclude<keyof BackupData, 'exerciseProgressionStates'>
 type CsvValue = string | number | boolean | null | undefined
 type CsvRow = Record<string, CsvValue>
 

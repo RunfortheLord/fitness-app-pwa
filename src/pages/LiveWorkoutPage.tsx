@@ -1288,10 +1288,12 @@ function LiveWorkoutPageContent() {
           }}
           onSaveMachine={(label, makeDefault) =>
             trackWorkoutMutation(
-              workoutRepository.saveMachineLabel(
-                activeExercise.id,
-                label,
-                makeDefault,
+              runAfterPendingWorkoutMutations(() =>
+                workoutRepository.saveMachineLabel(
+                  activeExercise.id,
+                  label,
+                  makeDefault,
+                ),
               ),
             )
           }
@@ -1862,7 +1864,7 @@ function ExerciseWorkspace({
         aria-label={t('Exercise actions')}
       >
         <ExerciseHistory
-          key={exercise.exerciseId ?? exercise.id}
+          key={exercise.id}
           exercise={exercise}
           onSave={onSaveMachine}
         />

@@ -1699,9 +1699,11 @@ describe('workoutRepository', () => {
     await repository.saveMachineLabel(next.exercises[0].id, 'A')
     expect((await row())?.metricValues).toMatchObject({ weight: 180, reps: 10 })
     await settings.saveWorkoutAutofillMode('smart_progression')
-    for (const label of ['B','A']) {
+    for (const label of ['B', 'A']) {
       await repository.saveMachineLabel(next.exercises[0].id, label)
-      expect((await row())?.targetRecommendation?.sourceSetId).toBe(sources.get(label))
+      expect((await row())?.targetRecommendation?.sourceSetId).toBe(
+        sources.get(label),
+      )
     }
     expect(await database.exerciseProgressionStates.count()).toBe(2)
     await repository.updateWorkoutSet(next.sets[0].id, {

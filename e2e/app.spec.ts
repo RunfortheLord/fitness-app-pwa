@@ -2067,10 +2067,16 @@ test('completes the release workflow through backup restore', async ({
   await expect(page.getByText(/1.25 cup .* 250 kcal/)).toBeVisible()
 })
 
-test('keeps default and travel machine sessions through switching, graphs and restore', async ({page, context}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-chromium', 'Run the full backup round trip once at phone width')
+test('keeps default and travel machine sessions through switching, graphs and restore', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop-chromium',
+    'Run the full backup round trip once at phone width',
+  )
   testInfo.setTimeout(240000)
-  await page.setViewportSize({width:390,height:844})
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/training')
   await waitForExerciseLibrary(page)
   await page.getByLabel('Create exercise').click()
@@ -2099,44 +2105,59 @@ test('keeps default and travel machine sessions through switching, graphs and re
     .getByRole('dialog', { name: 'Activate program?' })
     .getByRole('button', { name: 'Activate' })
     .click()
+  page.setDefaultTimeout(15000)
   const start = async () => {
-    await page.goto('/training')
-  await page.getByRole('button', { name: /^Audit A/ }).click()
-  await page
-    .getByRole('region', { name: 'Audit A' })
-    .getByRole('button', { name: 'Start Workout' })
-    .click()
-    await expect(page.getByRole('heading',{name:'Atlas Press'})).toBeVisible()
+    if (!page.url().includes('/training')) await page.goto('/training')
+    await page.getByRole('button', { name: /^Audit A/ }).click()
+    await page
+      .getByRole('region', { name: 'Audit A' })
+      .getByRole('button', { name: 'Start Workout' })
+      .click()
+    await expect(
+      page.getByRole('heading', { name: 'Atlas Press' }),
+    ).toBeVisible()
   }
-  const weight = page.getByRole('textbox',{name:'Set 1 Weight'})
-  const reps = page.getByRole('textbox',{name:'Set 1 Reps'})
-  const open = () => page.getByRole('button',{name:'Exercise history'}).click()
-  const close = () => page.getByRole('button',{name:'Back from exercise history'}).click()
-  const makeDefault = () => page.getByRole('button',{name:'Use today and set as default'}).click()
-  for(const [name,load] of [['Machine A','180'],['Machine B','130']] as const){
+  const weight = page.getByRole('textbox', { name: 'Set 1 Weight' })
+  const reps = page.getByRole('textbox', { name: 'Set 1 Reps' })
+  const open = () =>
+    page.getByRole('button', { name: 'Exercise history' }).click()
+  const close = () =>
+    page.getByRole('button', { name: 'Back from exercise history' }).click()
+  const makeDefault = () =>
+    page.getByRole('button', { name: 'Use today and set as default' }).click()
+  for (const [name, load] of [
+    ['Machine A', '180'],
+    ['Machine B', '130'],
+  ] as const) {
     await start()
     await open()
     await page.getByLabel('Gym or machine for this exercise').fill(name)
-    if(name==='Machine A') await makeDefault()
-    else await page.getByRole('button',{name:'Use this machine'}).click()
-    await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
+    if (name === 'Machine A') await makeDefault()
+    else await page.getByRole('button', { name: 'Use this machine' }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await close()
     await weight.fill(load)
     await reps.fill('10')
-    await page.getByRole('button',{name:'Complete set 1'}).click()
-  await page
-    .getByRole('dialog', { name: 'Finish workout?' })
-    .getByRole('button', { name: 'Finish Workout' })
-    .click()
-  await expect(page).toHaveURL(/\/history\?workout=/)
+    await page.getByRole('button', { name: 'Complete set 1' }).click()
+    await page
+      .getByRole('dialog', { name: 'Finish workout?' })
+      .getByRole('button', { name: 'Finish Workout' })
+      .click()
+    await expect(page).toHaveURL(/\/history\?workout=/)
   }
   await start()
-  for(const [name,load] of [['Machine A','180'],['Machine B','130'],['Machine A','180']] as const){
+  for (const [name, load] of [
+    ['Machine A', '180'],
+    ['Machine B', '130'],
+    ['Machine A', '180'],
+  ] as const) {
     await open()
-    await page.getByLabel('Saved machines').selectOption({label:name})
+    await page.getByLabel('Saved machines').selectOption({ label: name })
     const history = page.locator('.machine-history')
-    await expect(history).toContainText(load+' lb')
-    await expect(history).not.toContainText(load==='180'?'130 lb':'180 lb')
+    await expect(history).toContainText(load + ' lb')
+    await expect(history).not.toContainText(
+      load === '180' ? '130 lb' : '180 lb',
+    )
     await close()
     await expect(weight).toHaveValue(load)
     await expect(reps).toHaveValue('10')
@@ -2144,26 +2165,45 @@ test('keeps default and travel machine sessions through switching, graphs and re
   await weight.fill('155')
   await reps.focus()
   await open()
-  await page.getByLabel('Saved machines').selectOption({label:'Machine B'})
+  await page.getByLabel('Saved machines').selectOption({ label: 'Machine B' })
   await expect(page.locator('.machine-history')).toContainText('130 lb')
   await makeDefault()
-  await expect(page.locator('.machine-history')).toContainText('Default machine: Machine B')
+  await expect(page.locator('.machine-history')).toContainText(
+    'Default machine: Machine B',
+  )
   await close()
   await page.reload()
   await expect(weight).toHaveValue('155')
-  const graphs = async (view:Page) => {
+  const graphs = async (view: Page) => {
     await view.goto('/history?view=graphs')
-    await view.getByRole('button',{name:'Select exercise: Atlas Press'}).click()
-    await view.getByRole('button',{name:/^Atlas Press/}).click()
-    const selector = view.getByLabel('Machine',{exact:true})
+    await view
+      .getByRole('button', { name: 'Select exercise: Atlas Press' })
+      .click()
+    await view.getByRole('button', { name: /^Atlas Press/ }).click()
+    const selector = view.getByLabel('Machine', { exact: true })
     await expect(selector.locator('option:checked')).toHaveText('Machine B')
-    for(const [name,estimate,volume] of [['Machine A','240','1,800'],['Machine B','173.3','1,300']] as const){
-      await selector.selectOption({label:name})
-      await view.getByRole('button',{name:'Estimated 1RM',exact:true}).click()
-      await expect(view.getByText('Personal record · '+estimate+' lb')).toBeVisible()
-      await expect(view.getByLabel(new RegExp(estimate+' lb estimated one-repetition maximum'))).toHaveCount(1)
-      await view.getByRole('button',{name:'Total volume',exact:true}).click()
-      await expect(view.getByLabel(new RegExp(volume+' lb total volume'))).toHaveCount(1)
+    for (const [name, estimate, volume] of [
+      ['Machine A', '240', '1,800'],
+      ['Machine B', '173.3', '1,300'],
+    ] as const) {
+      await selector.selectOption({ label: name })
+      await view
+        .getByRole('button', { name: 'Estimated 1RM', exact: true })
+        .click()
+      await expect(
+        view.getByText('Personal record · ' + estimate + ' lb'),
+      ).toBeVisible()
+      await expect(
+        view.getByLabel(
+          new RegExp(estimate + ' lb estimated one-repetition maximum'),
+        ),
+      ).toHaveCount(1)
+      await view
+        .getByRole('button', { name: 'Total volume', exact: true })
+        .click()
+      await expect(
+        view.getByLabel(new RegExp(volume + ' lb total volume')),
+      ).toHaveCount(1)
     }
   }
   await graphs(page)
@@ -2186,7 +2226,10 @@ test('keeps default and travel machine sessions through switching, graphs and re
   await graphs(page)
   await page.close()
   const restarted = await context.newPage()
-  await restarted.addInitScript(() => Object.defineProperty(navigator,'standalone',{value:true}))
+  restarted.setDefaultTimeout(15000)
+  await restarted.addInitScript(() =>
+    Object.defineProperty(navigator, 'standalone', { value: true }),
+  )
   await graphs(restarted)
 })
 
