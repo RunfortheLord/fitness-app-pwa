@@ -2121,8 +2121,10 @@ test('keeps default and travel machine sessions through switching, graphs and re
   const reps = page.getByRole('textbox', { name: 'Set 1 Reps' })
   const open = () =>
     page.getByRole('button', { name: 'Exercise history' }).click()
-  const close = () =>
-    page.getByRole('button', { name: 'Back from exercise history' }).click()
+  const close = async () => {
+    await page.getByRole('button', { name: 'Back from exercise history' }).click()
+    await expect(page.locator('.bottom-sheet.is-closing')).toHaveCount(0)
+  }
   const makeDefault = () =>
     page.getByRole('button', { name: 'Use today and set as default' }).click()
   for (const [name, load] of [
@@ -2136,7 +2138,9 @@ test('keeps default and travel machine sessions through switching, graphs and re
     else await page.getByRole('button', { name: 'Use this machine' }).click()
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await close()
+    await weight.click()
     await weight.fill(load)
+    await expect(weight).toHaveValue(load)
     await reps.fill('10')
     await reps.blur()
     await expect(weight).toHaveValue(load)
@@ -2169,6 +2173,7 @@ test('keeps default and travel machine sessions through switching, graphs and re
     await expect(weight).toHaveValue(load)
     await expect(reps).toHaveValue('10')
   }
+  await weight.click()
   await weight.fill('155')
   await reps.focus()
   await open()
