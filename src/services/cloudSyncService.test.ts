@@ -86,16 +86,15 @@ describe('cloudSyncService', () => {
       segmentDistanceMeters: 0,
       createdAt: '2026-06-19T12:00:00.000Z',
     })
-    const insert = vi
-      .fn()
-      .mockReturnValue({
-        select: () => ({
-          maybeSingle: async () => ({
-            data: { updated_at: new Date().toISOString() },
-            error: null,
-          }),
+    const insert = vi.fn()
+    insert.mockReturnValue({
+      select: () => ({
+        maybeSingle: async () => ({
+          data: { updated_at: new Date().toISOString() },
+          error: null,
         }),
-      })
+      }),
+    })
     supabaseMocks.from.mockReturnValue({
       insert,
       select: () => ({
