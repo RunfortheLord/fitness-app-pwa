@@ -46,6 +46,7 @@ export function ExerciseFormSheet({
         }
       : emptyExerciseForm,
   )
+  const [machine, setMachine] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [duplicates, setDuplicates] = useState<Exercise[]>([])
   const parsed = useMemo(() => parseExerciseForm(form), [form])
@@ -100,7 +101,10 @@ export function ExerciseFormSheet({
 
     const action = exercise
       ? exerciseRepository.updateExercise(exercise.id, parsed.value)
-      : exerciseRepository.createExercise(parsed.value)
+      : exerciseRepository.createExercise({
+            ...parsed.value,
+            machine: machine && form.trackingMethodId === 'weight_reps',
+          })
 
     void action.then(onSaved).catch((caught: unknown) => {
       setError(
@@ -131,6 +135,16 @@ export function ExerciseFormSheet({
           value={form.name}
         />
       </FormField>
+      {!exercise && form.trackingMethodId === 'weight_reps' ? (
+        <label className="machine-choice">
+          <input
+            type="checkbox"
+            checked={machine}
+            onChange={(event) => setMachine(event.target.checked)}
+          />
+          Machine exercise
+        </label>
+      ) : null}
       {duplicates.length ? (
         <StatusMessage tone="warning">
           Similar exercise name already exists. You can still save this exercise

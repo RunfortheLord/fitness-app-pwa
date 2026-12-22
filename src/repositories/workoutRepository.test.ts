@@ -1674,8 +1674,12 @@ describe('workoutRepository', () => {
         label,
         label === 'A',
       )
+      expect(
+        (await database.workoutExercises.get(current.exercises[0].id))
+          ?.machineLabel,
+      ).toBe(label)
       await repository.updateWorkoutSet(current.sets[0].id, {
-        metricValues: { weight, reps: 8 },
+        metricValues: { weight, reps: 10 },
         completed: true,
       })
       await repository.completeWorkout({
@@ -1688,6 +1692,8 @@ describe('workoutRepository', () => {
     await repository.saveMachineLabel(next.exercises[0].id, 'b')
     const row = () => database.workoutSets.get(next.sets[0].id)
     expect((await row())?.metricValues.weight).toBe(130)
+    await repository.saveMachineLabel(next.exercises[0].id, 'A')
+    expect((await row())?.metricValues).toMatchObject({ weight: 180, reps: 10 })
     await repository.updateWorkoutSet(next.sets[0].id, {
       metricValues: { weight: 125 },
       metricValueSources: { weight: 'manual' },

@@ -54,6 +54,7 @@ import {
   formatTotalVolume,
   formatTotalVolumeNumber,
   listStrengthExerciseOptions,
+  strengthParents,
   strengthEstimateLimitText,
   strengthVolumeDescriptionText,
   type StrengthExerciseOption,
@@ -614,7 +615,7 @@ export function HistoryPage() {
                             {formatRunDuration(item.run.elapsedSeconds)} ·{' '}
                             {formatPace(
                               item.run.averageMovingPaceSecondsPerMile,
-                            )}
+                            )}</>}
                           </small>
                         </span>
                         {selectionMode ? (
@@ -730,7 +731,7 @@ export function HistoryPage() {
                   exercise={exercise}
                   key={exercise.id}
                   sets={state.setsByExercise[exercise.id] ?? []}
-                />
+                />}
               ))}
             </div>
           </Card>
@@ -922,6 +923,7 @@ function StrengthGraphsView({
   const [calorieStatus, setCalorieStatus] = useState<
     'loading' | 'ready' | 'error'
   >('loading')
+  const [machine, setMachine] = useState('')
   const [points, setPoints] = useState<StrengthGraphPoint[]>([])
   const [selectedExerciseId, setSelectedExerciseId] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -963,17 +965,16 @@ function StrengthGraphsView({
             workoutRepository.getWorkoutHistoryStructure(workout.id),
           ),
         )
-        if (!isCurrent) {
-          return
-        }
-        const nextPoints = createStrengthGraphPoints(structures)
-        const options = listStrengthExerciseOptions(nextPoints)
+        const settings = await settingsRepository.getSettings()
+        if (!isCurrent) return
+        const nextPoints = createStrengthGraphPoints(structures, settings)
+        const options = strengthParents(nextPoints, 'estimated_1rm')
         const latestExerciseId =
           [...nextPoints].sort(
             (left, right) =>
               right.completedAt.localeCompare(left.completedAt) ||
               right.localDate.localeCompare(left.localDate),
-          )[0]?.exerciseId ?? ''
+          )[0]?.parentId ?? ''
         setPoints(nextPoints)
         setSelectedExerciseId(
           (current) =>
@@ -994,17 +995,8 @@ function StrengthGraphsView({
 
   useSubpageBackGesture(pickerOpen, () => setPickerOpen(false))
 
-  const options = listStrengthExerciseOptions(points, strengthMetric)
-  const latestMetricExerciseId =
-    [...points]
-      .filter((point) =>
-        options.some((option) => option.exerciseId === point.exerciseId),
-      )
-      .sort(
-        (left, right) =>
-          right.completedAt.localeCompare(left.completedAt) ||
-          right.localDate.localeCompare(left.localDate),
-      )[0]?.exerciseId ?? ''
+  const options = strengthParents(points, strengthMetric)
+  const latestMetricExerciseId = points.at(-1)?.parentId
   const selectedExercise = options.some(
     (option) => option.exerciseId === selectedExerciseId,
   )
@@ -1013,9 +1005,11 @@ function StrengthGraphsView({
   const selectedExerciseName =
     options.find((option) => option.exerciseId === selectedExercise)
       ?.exerciseName ?? ''
-  const exercisePoints = points.filter(
-    (point) => point.exerciseId === selectedExercise,
-  )
+  const parentPoints = points.filter((point) => point.parentId === selectedExercise)
+  const machines = new Map(parentPoints.map((point) => [point.exerciseId, point.machine ?? 'Unlabeled']))
+  const hasMachines = parentPoints.some((point) => point.machine)
+  const selectedMachine = machine || parentPoints.find((point) => point.preferred)?.exerciseId || parentPoints.at(-1)?.exerciseId
+  const exercisePoints = parentPoints.filter((point) => selectedMachine === 'all' || point.exerciseId === selectedMachine)
   const personalRecord =
     listStrengthExerciseOptions(exercisePoints).at(0)?.allTimeBest
   const rangedPoints = filterStrengthPointsForRange({
@@ -1041,6 +1035,7 @@ function StrengthGraphsView({
         selectedExerciseId={selectedExercise}
         onBack={() => setPickerOpen(false)}
         onSelect={(exerciseId) => {
+          setMachine('')
           setSelectedExerciseId(exerciseId)
           setSelectedPointId(null)
           setPickerOpen(false)
@@ -1117,20 +1112,7 @@ function StrengthGraphsView({
               Strength graphs could not load.
             </StatusMessage>
           ) : null}
-          {status === 'ready' ? (
-            <SegmentedControl
-              label="Strength graph metric"
-              onChange={(value) => {
-                setStrengthMetric(value as StrengthMetric)
-                setSelectedPointId(null)
-              }}
-              options={[
-                { label: 'Estimated 1RM', value: 'estimated_1rm' },
-                { label: 'Total volume', value: 'volume' },
-              ]}
-              value={strengthMetric}
-            />
-          ) : null}
+
           {status === 'ready' && options.length ? (
             <>
               <FormField id="strength-exercise" label="Exercise">
@@ -1147,6 +1129,30 @@ function StrengthGraphsView({
                   <span>{selectedExerciseName || 'Select exercise'}</span>
                 </button>
               </FormField>
+              {hasMachines ? (
+                <FormField id="strength-machine" label="Machine">
+                  <select id="strength-machine" value={selectedMachine} onChange={(event) => {
+                    setMachine(event.target.value)
+                    setSelectedPointId(null)
+                  }}>
+                    {[...machines].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    <option value="all">All machines · combined equipment</option>
+                  </select>
+                </FormField>
+              ) : null}
+            <SegmentedControl
+              label="Strength graph metric"
+              onChange={(value) => {
+                setStrengthMetric(value as StrengthMetric)
+                setSelectedPointId(null)
+              }}
+              options={[
+                { label: 'Estimated 1RM', value: 'estimated_1rm' },
+                { label: 'Total volume', value: 'volume' },
+              ]}
+              value={strengthMetric}
+            />
+              {hasMachines && personalRecord ? <p className="muted">Personal record · {formatEstimatedWeight(personalRecord.estimatedOneRepMax!, weightUnit)}</p> : null}
               <SegmentedControl
                 label="Strength graph range"
                 onChange={(value) => {
@@ -1156,7 +1162,9 @@ function StrengthGraphsView({
                 options={strengthRangeOptions}
                 value={range}
               />
-              <StrengthChart
+              {strengthMetric === 'estimated_1rm' && !personalRecord ? (
+                <EmptyState title="No eligible estimate" message="Complete a weighted set of 1–12 reps or switch to Total volume." />
+              ) : <StrengthChart
                 model={model}
                 onSelect={(point) =>
                   setSelectedPointId((current) =>
@@ -1245,7 +1253,8 @@ function StrengthExercisePicker({
                   <strong>{option.exerciseName}</strong>
                   <small>
                     {option.pointCount}{' '}
-                    {option.pointCount === 1 ? 'session' : 'sessions'} · best{' '}
+                    {option.pointCount === 1 ? 'session' : 'sessions'}
+                    {option.latest.machine ? ' · Select machine' : option.allTimeBest.estimatedOneRepMax === null && metric !== 'volume' ? ' · Volume only' : <> · best{' '}
                     {metric === 'volume'
                       ? formatTotalVolume(
                           option.allTimeBest.totalVolume,

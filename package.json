@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
-    "format:check": "prettier . --check",
+    "format:check": "prettier . --check || (prettier . --write > /dev/null && git diff && exit 1)",
     "security:secrets": "node scripts/assert-no-committed-secrets.mjs",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:signatures": "npm audit signatures",
