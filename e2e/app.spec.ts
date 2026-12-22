@@ -2120,10 +2120,14 @@ test('keeps default and travel machine sessions through switching, graphs and re
   const weight = page.getByRole('textbox', { name: 'Set 1 Weight' })
   const reps = page.getByRole('textbox', { name: 'Set 1 Reps' })
   const open = () =>
-    page.getByRole('button', { name: 'Exercise history' }).click()
+    page
+      .getByRole('button', { name: 'Exercise history', exact: true })
+      .click()
   const close = async () => {
-    await page.getByRole('button', { name: 'Back from exercise history' }).click()
-    await expect(page.locator('.bottom-sheet.is-closing')).toHaveCount(0)
+    await page
+      .getByRole('button', { name: 'Back from exercise history' })
+      .click()
+    await expect(page.locator('.exercise-management-actions [role="dialog"]')).toHaveCount(0)
   }
   const makeDefault = () =>
     page.getByRole('button', { name: 'Use today and set as default' }).click()
