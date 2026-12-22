@@ -663,7 +663,9 @@ describe('HistoryPage', () => {
     const dialog = screen.getByRole('dialog', {
       name: 'Delete workout?',
     })
-    expect(dialog).toHaveTextContent('Delete Jun 18, 2026 Upper? You can recover')
+    expect(dialog).toHaveTextContent(
+      'Delete Jun 18, 2026 Upper? You can recover',
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Delete day' }))
 
     expect(await screen.findByText('No completed activity')).toBeInTheDocument()

@@ -125,7 +125,7 @@ export function SettingsPage() {
   const [restorePreview, setRestorePreview] = useState<BackupPreview | null>(
     null,
   )
-  const [version,setVersion]=useState('')
+  const [version, setVersion] = useState('')
   const [pendingBackup, setPendingBackup] = useState<JsonBackup | null>(null)
   const [isCloudBackupConfirmOpen, setIsCloudBackupConfirmOpen] =
     useState(false)
@@ -603,7 +603,9 @@ export function SettingsPage() {
     setCloudError(null)
     setCloudMessage(null)
     try {
-      const info = await cloudSyncService.backupToCloud(visibleCloudBackupInfo?.updatedAt??null)
+      const info = await cloudSyncService.backupToCloud(
+        visibleCloudBackupInfo?.updatedAt ?? null,
+      )
       automaticCloudBackupService.markCurrentDeviceSafe()
       setCloudBackupInfo(info)
       setCloudMessage('Cloud backup saved.')
@@ -625,7 +627,10 @@ export function SettingsPage() {
     setCloudError(null)
     setCloudMessage(null)
     try {
-      await cloudSyncService.restoreFromCloud(version||undefined,visibleCloudBackupInfo?.updatedAt)
+      await cloudSyncService.restoreFromCloud(
+        version || undefined,
+        visibleCloudBackupInfo?.updatedAt,
+      )
       automaticCloudBackupService.markCurrentDeviceSafe()
       setCloudMessage('Cloud backup restored. Reloading local data.')
       refreshDashboard()
@@ -1228,30 +1233,57 @@ export function SettingsPage() {
                 void parseRestoreFile(event.target.files?.[0])
               }}
             />
-<details>
-<summary>Recovery options</summary>
-<p className="muted">This device keeps the last deleted workout and one restore point before replacing data. Clearing all data removes both.</p>
-<div className="button-row">
-<SecondaryButton type="button" disabled={isDestructiveOperationRunning} onClick={async()=>{
-setOperationError(null)
-try{
-await workoutRepository.recoverDeletedWorkout()
-refreshDashboard()
-window.location.reload()
-}catch{setOperationError('No workout could be recovered. Existing records were preserved.')}
-}}>Recover last deleted workout</SecondaryButton>
-<SecondaryButton type="button" disabled={isDestructiveOperationRunning} onClick={async()=>{
-setOperationError(null)
-try{
-const result=await backupService.previewRecoveryPoint()
-if(!result?.ok){setOperationError('No valid restore point is available on this device.');return}
-setRestorePreview(result.preview)
-setPendingBackup(result.backup)
-setRestoreConfirmation('')
-setIsRestoreConfirmOpen(true)
-}catch{setOperationError('Could not open the restore point.')}
-}}>Preview data before last restore</SecondaryButton>
-</div></details>
+            <details>
+              <summary>Recovery options</summary>
+              <p className="muted">
+                This device keeps the last deleted workout and one restore point
+                before replacing data. Clearing all data removes both.
+              </p>
+              <div className="button-row">
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      await workoutRepository.recoverDeletedWorkout()
+                      refreshDashboard()
+                      window.location.reload()
+                    } catch {
+                      setOperationError(
+                        'No workout could be recovered. Existing records were preserved.',
+                      )
+                    }
+                  }}
+                >
+                  Recover last deleted workout
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      const result = await backupService.previewRecoveryPoint()
+                      if (!result?.ok) {
+                        setOperationError(
+                          'No valid restore point is available on this device.',
+                        )
+                        return
+                      }
+                      setRestorePreview(result.preview)
+                      setPendingBackup(result.backup)
+                      setRestoreConfirmation('')
+                      setIsRestoreConfirmOpen(true)
+                    } catch {
+                      setOperationError('Could not open the restore point.')
+                    }
+                  }}
+                >
+                  Preview data before last restore
+                </SecondaryButton>
+              </div>
+            </details>
             {restorePreview ? <ImportPreview preview={restorePreview} /> : null}
             <div className="button-row settings-clear-all-row">
               <SecondaryButton
@@ -1277,7 +1309,17 @@ setIsRestoreConfirmOpen(true)
               daily calorie totals leave this device and are stored for the
               signed-in account. Camera photos and API keys are not included.
             </p>
-            <p className="muted" role="status">{!isOnline?'Offline · local data available':authStatus!=='signedIn'?'Local only':visibleCloudBackupInfo?'Cloud backup available · '+(visibleCloudBackupInfo.versions?.length??0)+' earlier versions':'No cloud backup loaded'}</p>
+            <p className="muted" role="status">
+              {!isOnline
+                ? 'Offline · local data available'
+                : authStatus !== 'signedIn'
+                  ? 'Local only'
+                  : visibleCloudBackupInfo
+                    ? 'Cloud backup available · ' +
+                      (visibleCloudBackupInfo.versions?.length ?? 0) +
+                      ' earlier versions'
+                    : 'No cloud backup loaded'}
+            </p>
             {!isOnline ? (
               <StatusMessage tone="warning">
                 Cloud backup is unavailable offline. Local app data still works
@@ -1345,7 +1387,10 @@ setIsRestoreConfirmOpen(true)
                   <SecondaryButton
                     disabled={cloudBusy || !isOnline}
                     type="button"
-                    onClick={() => {setVersion('');setIsCloudRestoreConfirmOpen(true)}}
+                    onClick={() => {
+                      setVersion('')
+                      setIsCloudRestoreConfirmOpen(true)
+                    }}
                   >
                     Restore from cloud
                   </SecondaryButton>
@@ -1577,8 +1622,29 @@ setIsRestoreConfirmOpen(true)
             'This replaces all local app data on this device with the selected cloud backup for the signed-in account. Type RESTORE to continue.',
           )}
         </p>
-        {visibleCloudBackupInfo?.versions?.length ? <FormField id="cloud-version" label="Backup version"><select id="cloud-version" value={version} onChange={e=>{setVersion(e.target.value);setCloudRestoreConfirmation('')}}><option value="">Latest · {formatCloudTimestamp(visibleCloudBackupInfo.updatedAt)}</option>{visibleCloudBackupInfo.versions.map(at=><option key={at} value={at}>{formatCloudTimestamp(at)}</option>)}</select></FormField>:null}
-<FormField id="cloud-restore-confirmation" label="Confirmation">
+        {visibleCloudBackupInfo?.versions?.length ? (
+          <FormField id="cloud-version" label="Backup version">
+            <select
+              id="cloud-version"
+              value={version}
+              onChange={(e) => {
+                setVersion(e.target.value)
+                setCloudRestoreConfirmation('')
+              }}
+            >
+              <option value="">
+                Latest ·{' '}
+                {formatCloudTimestamp(visibleCloudBackupInfo.updatedAt)}
+              </option>
+              {visibleCloudBackupInfo.versions.map((at) => (
+                <option key={at} value={at}>
+                  {formatCloudTimestamp(at)}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        ) : null}
+        <FormField id="cloud-restore-confirmation" label="Confirmation">
           <input
             id="cloud-restore-confirmation"
             value={cloudRestoreConfirmation}

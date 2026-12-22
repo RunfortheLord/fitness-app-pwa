@@ -46,7 +46,6 @@ provider keys, or a local Vercel login into the repository.
    obtain release approval and use Vercel rollback. Reconcile Git with an
    explicit revert after reviewing any data migrations. Never force-push.
 
-
 ## Selective release review
 
 Start a release branch from the latest main and compare the approved dev pull

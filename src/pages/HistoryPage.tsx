@@ -741,9 +741,20 @@ export function HistoryPage() {
         isOpen={deleteConfirmationOpen}
         onCancel={() => setDeleteConfirmationOpen(false)}
         onConfirm={deleteSelectedHistoryEntry}
-        title={selectedHistory?.type==='workout'?'Delete workout?':'Delete day permanently?'}
+        title={
+          selectedHistory?.type === 'workout'
+            ? 'Delete workout?'
+            : 'Delete day permanently?'
+        }
       >
-        {selectedHistory?.type==='workout'?<p>Delete {selectedItemLabel}? You can recover the last deleted workout in Settings until you delete another workout, restore or clear data.</p>:<p>Delete {selectedItemLabel} permanently? This cannot be undone.</p>}
+        {selectedHistory?.type === 'workout' ? (
+          <p>
+            Delete {selectedItemLabel}? You can recover the last deleted workout
+            in Settings until you delete another workout, restore or clear data.
+          </p>
+        ) : (
+          <p>Delete {selectedItemLabel} permanently? This cannot be undone.</p>
+        )}
       </ModalConfirmationDialog>
     </PageContainer>
   )
