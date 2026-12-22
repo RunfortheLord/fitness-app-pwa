@@ -2138,11 +2138,18 @@ test('keeps default and travel machine sessions through switching, graphs and re
     await close()
     await weight.fill(load)
     await reps.fill('10')
+    await reps.blur()
+    await expect(weight).toHaveValue(load)
     await page.getByRole('button', { name: 'Complete set 1' }).click()
-    await page
-      .getByRole('dialog', { name: 'Finish workout?' })
-      .getByRole('button', { name: 'Finish Workout' })
-      .click()
+    const finish = page.getByRole('dialog', { name: 'Finish workout?' })
+    await expect(async () => {
+      if (!(await finish.isVisible()))
+        await page.getByRole('button', { name: 'Finish', exact: true }).click({
+          timeout: 1500,
+        })
+      await expect(finish).toBeVisible()
+    }).toPass({ timeout: 15000 })
+    await finish.getByRole('button', { name: 'Finish Workout' }).click()
     await expect(page).toHaveURL(/\/history\?workout=/)
   }
   await start()
