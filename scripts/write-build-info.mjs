@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -74,6 +74,30 @@ function deploymentEnvironment() {
     return 'Preview'
   }
   return 'Local build'
+}
+
+// A selective release must start from main. Fail before bundling if it
+// accidentally includes the dev-only social schema, UI or deployment flags.
+const userRelease =
+  process.env.GITHUB_BASE_REF === 'main' ||
+  process.env.GITHUB_REF === 'refs/heads/main' ||
+  (process.env.VERCEL_ENV === 'production' &&
+    process.env.VERCEL_GIT_COMMIT_REF === 'main')
+
+if (userRelease) {
+  const excluded = [
+    'db/supabase/migrations/20261201-friends.sql',
+    'src/features/friends/FriendsPage.tsx',
+  ].filter((file) => existsSync(join(root, file)))
+  if (
+    excluded.length ||
+    process.env.VITE_DEPLOYMENT_CHANNEL === 'dev-stable' ||
+    process.env.VITE_DEPLOYMENT_ENV === 'Developer-Stable'
+  ) {
+    throw new Error(
+      'Release includes development-only Friends files or deployment flags. Review the selective release against main.',
+    )
+  }
 }
 
 mkdirSync(dirname(outputPath), { recursive: true })

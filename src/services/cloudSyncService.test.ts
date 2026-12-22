@@ -86,20 +86,32 @@ describe('cloudSyncService', () => {
       segmentDistanceMeters: 0,
       createdAt: '2026-06-19T12:00:00.000Z',
     })
-    const upsert = vi.fn().mockResolvedValue({ error: null })
-    supabaseMocks.from.mockReturnValue({ upsert })
+    const insert = vi.fn()
+    insert.mockReturnValue({
+      select: () => ({
+        maybeSingle: async () => ({
+          data: { updated_at: new Date().toISOString() },
+          error: null,
+        }),
+      }),
+    })
+    supabaseMocks.from.mockReturnValue({
+      insert,
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+      }),
+    })
 
     const info = await cloudSyncService.backupToCloud()
 
     expect(supabaseMocks.from).toHaveBeenCalledWith('backups')
-    expect(upsert).toHaveBeenCalledWith(
+    expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({
         schema_version: DATABASE_SCHEMA_VERSION,
         user_id: userId,
       }),
-      { onConflict: 'user_id' },
     )
-    const uploaded = upsert.mock.calls[0]?.[0]
+    const uploaded = insert.mock.calls[0]?.[0]
     expect(uploaded.snapshot).toMatchObject({
       cloudSnapshotFormatVersion: 1,
       sourceBackupFormatVersion: 1,
@@ -323,16 +335,7 @@ describe('cloudSyncService', () => {
   })
 
   it('uploads again after reopening with a Postgres-formatted timestamp', async () => {
-    let cloudRow: { updated_at: string } | null = null
-    const maybeSingle = vi.fn(async () => ({ data: cloudRow, error: null }))
-    const upsert = vi.fn(async (row: { updated_at: string }) => {
-      cloudRow = { updated_at: row.updated_at.replace('Z', '+00:00') }
-      return { error: null }
-    })
-    supabaseMocks.from.mockReturnValue({
-      select: () => ({ eq: () => ({ maybeSingle }) }),
-      upsert,
-    })
+    const { write } = mockVersionedCloud()
     const onSuccess = vi.fn()
     const service = createAutomaticCloudBackupService({
       subscribeToMutations: () => () => undefined,
@@ -343,13 +346,25 @@ describe('cloudSyncService', () => {
       stop()
       stop = service.start({ onSuccess })
       await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(2))
-      expect(upsert).toHaveBeenCalledTimes(2)
-      expect(maybeSingle).toHaveBeenCalledTimes(2)
+      expect(write).toHaveBeenCalledTimes(2)
     } finally {
       stop()
     }
   })
 
+  it('restores a previous version and blocks racing saves', async () => {
+    const cloud = mockVersionedCloud()
+    const first = await cloudSyncService.backupToCloud()
+    const removed = await seedFood(db)
+    const second = await cloudSyncService.backupToCloud()
+    expect(second.versions).toContain(first.exportedAt)
+    await cloudSyncService.restoreFromCloud(first.exportedAt)
+    expect(await db.foods.get(removed.id)).toBeUndefined()
+    cloud.conflict()
+    await expect(
+      cloudSyncService.backupToCloud(second.updatedAt),
+    ).rejects.toThrow('Another device')
+  })
   it('rejects an oversized snapshot before opening the backups table', async () => {
     vi.spyOn(backupService, 'createCloudBackup').mockResolvedValue({
       backup: {
@@ -373,4 +388,38 @@ function mockSelectRow(row: unknown) {
   const select = vi.fn().mockReturnValue({ eq })
   supabaseMocks.from.mockReturnValue({ select })
   return select
+}
+
+function mockVersionedCloud() {
+  type Row = { updated_at: string; snapshot: unknown }
+  let current: Row | null = null
+  let conflict = false
+  const write = vi.fn((row: Row) => {
+    const result = {
+      select: () => ({
+        maybeSingle: async () => {
+          if (conflict) return { data: null, error: null }
+          current = {
+            ...row,
+            updated_at: row.updated_at.replace('Z', '+00:00'),
+          }
+          return { data: current, error: null }
+        },
+      }),
+    }
+    return { ...result, eq: () => ({ eq: () => result }) }
+  })
+  supabaseMocks.from.mockReturnValue({
+    select: () => ({
+      eq: () => ({ maybeSingle: async () => ({ data: current, error: null }) }),
+    }),
+    insert: write,
+    update: write,
+  })
+  return {
+    write,
+    conflict: () => {
+      conflict = true
+    },
+  }
 }

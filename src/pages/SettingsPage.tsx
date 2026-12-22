@@ -125,6 +125,7 @@ export function SettingsPage() {
   const [restorePreview, setRestorePreview] = useState<BackupPreview | null>(
     null,
   )
+  const [version, setVersion] = useState('')
   const [pendingBackup, setPendingBackup] = useState<JsonBackup | null>(null)
   const [isCloudBackupConfirmOpen, setIsCloudBackupConfirmOpen] =
     useState(false)
@@ -595,9 +596,6 @@ export function SettingsPage() {
   }
 
   async function backupToCloud() {
-    // Backing up replaces the single cloud backup for this account with the
-    // current device data, which cannot be undone. Require an explicit typed
-    // confirmation so an existing backup can never be overwritten by accident.
     if (cloudBackupConfirmation !== 'OVERWRITE') {
       return
     }
@@ -605,7 +603,9 @@ export function SettingsPage() {
     setCloudError(null)
     setCloudMessage(null)
     try {
-      const info = await cloudSyncService.backupToCloud()
+      const info = await cloudSyncService.backupToCloud(
+        visibleCloudBackupInfo?.updatedAt ?? null,
+      )
       automaticCloudBackupService.markCurrentDeviceSafe()
       setCloudBackupInfo(info)
       setCloudMessage('Cloud backup saved.')
@@ -627,7 +627,10 @@ export function SettingsPage() {
     setCloudError(null)
     setCloudMessage(null)
     try {
-      await cloudSyncService.restoreFromCloud()
+      await cloudSyncService.restoreFromCloud(
+        version || undefined,
+        visibleCloudBackupInfo?.updatedAt,
+      )
       automaticCloudBackupService.markCurrentDeviceSafe()
       setCloudMessage('Cloud backup restored. Reloading local data.')
       refreshDashboard()
@@ -1230,6 +1233,57 @@ export function SettingsPage() {
                 void parseRestoreFile(event.target.files?.[0])
               }}
             />
+            <details>
+              <summary>Recovery options</summary>
+              <p className="muted">
+                This device keeps the last deleted workout and one restore point
+                before replacing data. Clearing all data removes both.
+              </p>
+              <div className="button-row">
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      await workoutRepository.recoverDeletedWorkout()
+                      refreshDashboard()
+                      window.location.reload()
+                    } catch {
+                      setOperationError(
+                        'No workout could be recovered. Existing records were preserved.',
+                      )
+                    }
+                  }}
+                >
+                  Recover last deleted workout
+                </SecondaryButton>
+                <SecondaryButton
+                  type="button"
+                  disabled={isDestructiveOperationRunning}
+                  onClick={async () => {
+                    setOperationError(null)
+                    try {
+                      const result = await backupService.previewRecoveryPoint()
+                      if (!result?.ok) {
+                        setOperationError(
+                          'No valid restore point is available on this device.',
+                        )
+                        return
+                      }
+                      setRestorePreview(result.preview)
+                      setPendingBackup(result.backup)
+                      setRestoreConfirmation('')
+                      setIsRestoreConfirmOpen(true)
+                    } catch {
+                      setOperationError('Could not open the restore point.')
+                    }
+                  }}
+                >
+                  Preview data before last restore
+                </SecondaryButton>
+              </div>
+            </details>
             {restorePreview ? <ImportPreview preview={restorePreview} /> : null}
             <div className="button-row settings-clear-all-row">
               <SecondaryButton
@@ -1254,6 +1308,17 @@ export function SettingsPage() {
               When cloud backup is enabled, a readable fitness snapshot and
               daily calorie totals leave this device and are stored for the
               signed-in account. Camera photos and API keys are not included.
+            </p>
+            <p className="muted" role="status">
+              {!isOnline
+                ? 'Offline · local data available'
+                : authStatus !== 'signedIn'
+                  ? 'Local only'
+                  : visibleCloudBackupInfo
+                    ? 'Cloud backup available · ' +
+                      (visibleCloudBackupInfo.versions?.length ?? 0) +
+                      ' earlier versions'
+                    : 'No cloud backup loaded'}
             </p>
             {!isOnline ? (
               <StatusMessage tone="warning">
@@ -1322,7 +1387,10 @@ export function SettingsPage() {
                   <SecondaryButton
                     disabled={cloudBusy || !isOnline}
                     type="button"
-                    onClick={() => setIsCloudRestoreConfirmOpen(true)}
+                    onClick={() => {
+                      setVersion('')
+                      setIsCloudRestoreConfirmOpen(true)
+                    }}
                   >
                     Restore from cloud
                   </SecondaryButton>
@@ -1522,7 +1590,7 @@ export function SettingsPage() {
       >
         <p>
           {t(
-            'This replaces the existing cloud backup for the signed-in account with the current data on this device. The previous cloud backup cannot be recovered afterward. Type OVERWRITE to continue.',
+            'This replaces the existing cloud backup for the signed-in account with the current data on this device. Older versions are kept only when space allows. Type OVERWRITE to continue.',
           )}
         </p>
         <FormField id="cloud-backup-confirmation" label="Confirmation">
@@ -1551,9 +1619,31 @@ export function SettingsPage() {
       >
         <p>
           {t(
-            'This replaces all local app data on this device with the last cloud backup for the signed-in account. Type RESTORE to continue.',
+            'This replaces all local app data on this device with the selected cloud backup for the signed-in account. Type RESTORE to continue.',
           )}
         </p>
+        {visibleCloudBackupInfo?.versions?.length ? (
+          <FormField id="cloud-version" label="Backup version">
+            <select
+              id="cloud-version"
+              value={version}
+              onChange={(e) => {
+                setVersion(e.target.value)
+                setCloudRestoreConfirmation('')
+              }}
+            >
+              <option value="">
+                Latest ·{' '}
+                {formatCloudTimestamp(visibleCloudBackupInfo.updatedAt)}
+              </option>
+              {visibleCloudBackupInfo.versions.map((at) => (
+                <option key={at} value={at}>
+                  {formatCloudTimestamp(at)}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        ) : null}
         <FormField id="cloud-restore-confirmation" label="Confirmation">
           <input
             id="cloud-restore-confirmation"

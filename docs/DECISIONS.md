@@ -1453,3 +1453,15 @@ records. An explicit session label takes priority. On completion, save the
 effective equipment so a later default change preserves that session.
 Only exercises classified as machines offer these controls. Other exercises
 keep unfiltered history. Autofill is unchanged.
+
+## 2026-12-22 — Machine grouping and recovery
+
+Machine labels are compared without case or extra whitespace. Explicit names
+stay attached to completed workouts. A default groups unlabeled records for
+that exercise. Switching refreshes automatic suggestions for ordinary sessions
+and preserves manual values, completed sets and periodized prescriptions.
+
+Each device keeps one pre-replacement snapshot and the last deleted strength
+workout in local backup metadata. Neither is exported. Clear all data removes
+both. The cloud row can hold up to three prior versions within its existing
+size limit. These are recovery points, not a multi-device merge.
