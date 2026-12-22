@@ -197,7 +197,7 @@ describe('SettingsPage', () => {
       screen.getByRole('button', { name: 'Export all fitness data' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Restore JSON' }),
+      screen.getByRole('button', { name: 'Restore JSON backup' }),
     ).toBeInTheDocument()
     expect(screen.getByText('Device storage')).toBeInTheDocument()
     expect(
@@ -641,6 +641,16 @@ describe('SettingsPage', () => {
     const user = userEvent.setup()
     const reload = vi.fn()
     vi.stubGlobal('location', { ...window.location, reload })
+    const previous = '2026-01-01T03:04:05.000Z'
+    const current = '2026-01-02T03:04:05.000Z'
+    mockCloudSyncService.getCloudBackupInfo.mockResolvedValue({
+      databaseSchemaVersion: 11,
+      exportedAt: current,
+      updatedAt: current,
+      recordCount: 8,
+      versions: [previous],
+      versionCounts: { [previous]: 6 },
+    })
     authHookMocks.useAuth.mockReturnValue({
       signIn: authHookMocks.signIn,
       signInWithApple: authHookMocks.signInWithApple,
@@ -651,6 +661,9 @@ describe('SettingsPage', () => {
     renderSettings()
 
     await user.click(await screen.findByRole('button', { name: 'Data' }))
+    await user.click(
+      await screen.findByRole('button', { name: /Previous 1.*6 records/ }),
+    )
     await user.click(screen.getByRole('button', { name: 'Restore from cloud' }))
     const dialog = screen.getByRole('dialog', {
       name: 'Restore cloud backup?',
@@ -667,7 +680,10 @@ describe('SettingsPage', () => {
     )
 
     await waitFor(() =>
-      expect(mockCloudSyncService.restoreFromCloud).toHaveBeenCalled(),
+      expect(mockCloudSyncService.restoreFromCloud).toHaveBeenCalledWith(
+        previous,
+        current,
+      ),
     )
     await waitFor(() => expect(reload).toHaveBeenCalled())
   })
@@ -814,7 +830,7 @@ describe('SettingsPage', () => {
     renderSettings()
 
     await user.click(await screen.findByRole('button', { name: 'Data' }))
-    await user.click(screen.getByRole('button', { name: 'Clear all data' }))
+    await user.click(screen.getByRole('button', { name: 'Clear local data' }))
     const dialog = screen.getByRole('dialog', { name: 'Clear all data?' })
     await user.click(
       within(dialog).getByRole('button', { name: 'Delete local data' }),
