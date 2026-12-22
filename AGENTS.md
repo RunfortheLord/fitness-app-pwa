@@ -1,5 +1,12 @@
 # Repository Instructions
 
+## Cloud task rules
+
+- For new work start from latest dev on an isolated branch. Read only relevant sections of docs/architecture.md, docs/current-state.md and related sources. Resume existing PRs via docs/handoff.md. Reuse utilities and verified decisions. Avoid broad scans and repeated investigations.
+- Use focused tests first. Delegate full gates to Actions. Reuse green evidence only for the identical revision, base, environment and test scope. Inspect the failing step before retrying.
+- Follow docs/cloud-releases.md. Require scoped authorization, current review, passing checks and preview before dev merge. Never automate main.
+- Update affected docs for significant changes. Push safe unfinished work as a draft and record blockers and the next step in GitHub. Report only scope, checks, links and outstanding risks.
+
 ## Product Scope
 
 - This repository contains a single-user, local-first fitness tracking PWA.
@@ -108,5 +115,5 @@
 - Remove temporary debug output and never commit secrets.
 - Review the final Git diff, report changed files and checks run.
 - Work only inside this repository. Do not rewrite history, force-push, or delete branches without instruction.
-- Create focused commits only after checks pass.
+- Check focused changes before committing. Push isolated task commits for cloud validation before merge.
 - Do not commit the reference video or extracted frames.

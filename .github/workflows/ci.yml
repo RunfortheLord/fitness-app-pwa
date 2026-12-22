@@ -21,7 +21,7 @@ jobs:
   validate:
     name: Validate
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 46
 
     steps:
       - name: Check out repository
@@ -36,7 +36,10 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          bash -n scripts/start-task.sh
+          bash -n scripts/cloud-setup.sh
+          npm ci --prefer-offline
 
       - name: Typecheck
         run: npm run typecheck
@@ -65,7 +68,7 @@ jobs:
 
       - name: Run end-to-end tests
         timeout-minutes: 20
-        run: npm run test:e2e
+        run: npm run test:e2e:prebuilt
 
       - name: Upload Playwright report
         if: failure()
@@ -75,3 +78,21 @@ jobs:
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Verify stable dev deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          url=https://fitness-app-pwa-dev-stable.vercel.app/build-info.json
+          revision=${GITHUB_SHA:0:7}
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 5 "$url?revision=$GITHUB_SHA&attempt=$attempt" |
+              jq -e --arg sha "$revision" '.gitHash == $sha and .environment == "Developer-Stable"' >/dev/null; then
+              echo "Verified Developer-Stable $GITHUB_SHA at $url" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Expected Developer-Stable $revision at $url. Check Vercel tracking, access and build status."
+          exit 1
