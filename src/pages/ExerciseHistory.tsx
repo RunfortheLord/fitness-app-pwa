@@ -89,30 +89,32 @@ function HistoryContent({ exercise, onSave }: Props) {
     }
   }, [exercise])
   const labels = [
-    ...new Set(
-      [
-        label,
-        fallback,
-        ...(data?.sessions ?? []).flatMap((session) =>
-          session.entries.map((row) => row.exercise.machineLabel ?? ''),
-        ),
-      ].filter(Boolean),
+    label,
+    fallback,
+    ...(data?.sessions ?? []).flatMap((session) =>
+      session.entries.map((row) => row.exercise.machineLabel ?? ''),
     ),
-  ]
+  ].filter(
+    (name, index, names) =>
+      name &&
+      names.findIndex(
+        (other) => normalizeMachine(other) === normalizeMachine(name),
+      ) === index,
+  )
   const clean = draft.trim().replace(/\s+/g, ' ')
   const selected =
     labels.find((name) => name.toLowerCase() === clean.toLowerCase()) ?? clean
-  async function save(makeDefault = false) {
+  async function save(makeDefault = false, name = selected) {
     setSaving(true)
     setSaveError(false)
     try {
       if (makeDefault) {
-        await onSave(selected, true)
-        setFallback(selected)
+        await onSave(name, true)
+        setFallback(name)
       } else {
-        await onSave(selected)
+        await onSave(name)
       }
-      const next = makeDefault ? selected : selected || fallback
+      const next = makeDefault ? name : name || fallback
       setLabel(next)
       setDraft(next)
       setAll(false)
@@ -150,7 +152,11 @@ function HistoryContent({ exercise, onSave }: Props) {
                 disabled={saving || !data}
                 id="saved-machine"
                 value={labels.includes(draft) ? draft : ''}
-                onChange={(event) => setDraft(event.currentTarget.value)}
+                onChange={(event) => {
+                  const name = event.currentTarget.value
+                  if (name) void save(false, name)
+                  else setDraft('')
+                }}
               >
                 <option value="">{t('New or unlabeled')}</option>
                 {labels.map((name) => (

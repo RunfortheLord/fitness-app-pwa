@@ -164,6 +164,7 @@ describe('backupService', () => {
       exportedAt: '2026-06-19T14:15:16.000Z',
     })
     expect(Object.keys(result.backup.data)).toEqual([
+      'exerciseProgressionStates',
       'userSettings',
       'nutritionTargets',
       'foods',
@@ -415,6 +416,13 @@ describe('backupService', () => {
       throw new Error('Expected a custom exercise.')
     }
     await seedCompletedHistory(database, customExercise)
+    const scores = ['a', 'b'].map((label, index) => ({
+      exerciseId: JSON.stringify([customExercise.id, label]),
+      score: index + 0.5,
+      createdAt: '2026-06-19T14:00:00.000Z',
+      updatedAt: '2026-06-19T14:00:00.000Z',
+    }))
+    await database.exerciseProgressionStates.bulkPut(scores)
 
     const service = createBackupService(database)
     const exportedAt = new Date('2026-06-19T14:05:00.000Z')
@@ -462,6 +470,7 @@ describe('backupService', () => {
 
     await service.clearAllData()
     await service.restoreReplace(validation.backup)
+    expect(await database.exerciseProgressionStates.toArray()).toEqual(scores)
 
     await expect(
       database.exercises.get(customExercise.id),

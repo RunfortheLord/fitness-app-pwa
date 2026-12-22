@@ -1345,6 +1345,7 @@ describe('NutritionPage', () => {
     const today = formatLocalDate(new Date())
     const mealType = recommendationMealTypeForDate(new Date())
 
+    let lastLogTime = 0
     for (let index = 0; index < 9; index += 1) {
       const food = await repository.createFood({
         name: `Meal choice ${index + 1}`,
@@ -1357,15 +1358,18 @@ describe('NutritionPage', () => {
         fatGramsPerServing: 2,
         notes: '',
       })
-      await repository.logFood({
+      const entry = await repository.logFood({
         foodId: food.id,
         localDate:
           index === 0 ? today : addLocalDays(today, index % 2 === 0 ? -2 : -1),
         servingMultiplier: 1,
         mealType,
       })
+      lastLogTime = Date.parse(entry.createdAt)
     }
 
+    // Rapid inserts can advance the monotonic log clock past the search cutoff.
+    await waitFor(() => expect(Date.now()).toBeGreaterThanOrEqual(lastLogTime))
     renderNutrition()
     const search = await openFoodSearch(user)
     const recommended = await screen.findByRole('region', {

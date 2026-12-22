@@ -11,6 +11,7 @@ import { appMetadataRepository } from '@repositories/appMetadataRepository'
 
 export type CloudBackupInfo = {
   versions?: string[]
+  versionCounts?: Record<string, number>
   databaseSchemaVersion: number
   exportedAt: string
   recordCount: number
@@ -64,6 +65,23 @@ function versionsOf(value: unknown): Version[] {
       return []
     return [{ exportedAt: snapshot.exportedAt, snapshot: { ...snapshot } }]
   })
+}
+
+function versionInfo(snapshot: unknown) {
+  const versions = versionsOf(snapshot)
+  const versionCounts: Record<string, number> = {}
+  for (const version of versions) {
+    const result = validateCloudSnapshot(version.snapshot, 'cloud backup')
+    if (result.ok)
+      versionCounts[version.exportedAt] = infoFromBackup(
+        result.backup,
+        version.exportedAt,
+      ).recordCount
+  }
+  return {
+    versions: versions.map((version) => version.exportedAt),
+    versionCounts,
+  }
 }
 
 export const cloudSyncService = {
@@ -137,7 +155,7 @@ export const cloudSyncService = {
     if (!data) throw new CloudConflictError()
     return {
       ...infoFromBackup(exportResult.restorableBackup, data.updated_at),
-      versions: versionsOf(row.snapshot).map((v) => v.exportedAt),
+      ...versionInfo(row.snapshot),
     }
   },
 
@@ -178,7 +196,7 @@ export const cloudSyncService = {
 
     return {
       ...infoFromBackup(validation.backup, row.updated_at),
-      versions: versionsOf(row.snapshot).map((v) => v.exportedAt),
+      ...versionInfo(row.snapshot),
     }
   },
 

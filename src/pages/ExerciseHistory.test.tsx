@@ -89,7 +89,7 @@ it('retains machine labels through completion and backup and filters before limi
     fireEvent.change(screen.getByLabelText('Saved machines'), {
       target: { value: 'Travel' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Use this machine' }))
+    expect(save).toHaveBeenCalledWith('Travel')
     expect(await screen.findByRole('heading', { name: 'Travel' })).toBeTruthy()
     expect(save).toHaveBeenCalledWith('Travel')
     cleanup()
