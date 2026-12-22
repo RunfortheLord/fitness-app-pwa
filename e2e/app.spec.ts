@@ -1754,7 +1754,7 @@ test('settings exposes local data controls and validates malformed restore files
   await expect(page.getByLabel('Import preview')).toBeVisible()
   await expect(page.getByText(/not valid JSON/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'Clear all data' }).click()
+  await page.getByRole('button', { name: 'Clear local data' }).click()
   await expect(
     page.getByRole('dialog', { name: 'Clear all data?' }),
   ).toBeVisible()
@@ -2024,7 +2024,7 @@ test('completes the release workflow through backup restore', async ({
   const backupPath = testInfo.outputPath(download.suggestedFilename())
   await download.saveAs(backupPath)
 
-  await page.getByRole('button', { name: 'Clear all data' }).click()
+  await page.getByRole('button', { name: 'Clear local data' }).click()
   const clearDialog = page.getByRole('dialog', { name: 'Clear all data?' })
   await clearDialog.getByLabel('Confirmation').fill('DELETE')
   await clearDialog.getByRole('button', { name: 'Delete local data' }).click()
@@ -2054,6 +2054,188 @@ test('completes the release workflow through backup restore', async ({
   await expect(page.getByText('weight_reps')).toHaveCount(0)
   await page.goto('/nutrition')
   await expect(page.getByText(/1.25 cup .* 250 kcal/)).toBeVisible()
+})
+
+test('keeps default and travel machine sessions through switching, graphs and restore', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop-chromium',
+    'Run the full backup round trip once at phone width',
+  )
+  testInfo.setTimeout(240000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/training')
+  await waitForExerciseLibrary(page)
+  await page.getByLabel('Create exercise').click()
+  await page.getByRole('textbox', { name: 'Name' }).fill('Atlas Press')
+  await fillRestInputs(page, '0')
+  await page.getByLabel('Tracking preset').selectOption('weight_reps')
+  await page.getByLabel('Machine exercise').check()
+  await page.getByRole('button', { name: 'Save exercise' }).click()
+  await expect(page.getByText('Atlas Press')).toBeVisible({ timeout: 15_000 })
+  await page
+    .getByRole('region', { name: 'Current Program', exact: true })
+    .getByRole('button', { name: 'Create program' })
+    .click()
+  await page
+    .getByRole('textbox', { name: 'Program name' })
+    .fill('Audit program')
+  await page.getByRole('button', { name: 'Save program' }).click()
+  const builder = page.getByRole('dialog', { name: 'Edit template' })
+  await addWorkoutDay(builder, 'Audit A')
+  await builder.getByRole('button', { name: 'Add exercise' }).click()
+  await addPrescription(builder, 'Atlas Press', '1')
+  await closeBuilder(builder)
+
+  await page.getByRole('button', { name: 'Activate Audit program' }).click()
+  await page
+    .getByRole('dialog', { name: 'Activate program?' })
+    .getByRole('button', { name: 'Activate' })
+    .click()
+  page.setDefaultTimeout(15000)
+  const start = async () => {
+    if (!page.url().includes('/training')) await page.goto('/training')
+    await page.getByRole('button', { name: /^Audit A/ }).click()
+    await page
+      .getByRole('region', { name: 'Audit A' })
+      .getByRole('button', { name: 'Start Workout' })
+      .click()
+    await expect(
+      page.getByRole('heading', { name: 'Atlas Press' }),
+    ).toBeVisible()
+  }
+  const weight = page.getByRole('textbox', { name: 'Set 1 Weight' })
+  const reps = page.getByRole('textbox', { name: 'Set 1 Reps' })
+  const open = () =>
+    page.getByRole('button', { name: 'Exercise history', exact: true }).click()
+  const close = async () => {
+    await page
+      .getByRole('button', { name: 'Back from exercise history' })
+      .click()
+    await expect(
+      page.locator('.exercise-management-actions [role="dialog"]'),
+    ).toHaveCount(0)
+  }
+  const makeDefault = () =>
+    page.getByRole('button', { name: 'Use today and set as default' }).click()
+  for (const [name, load] of [
+    ['Machine A', '180'],
+    ['Machine B', '130'],
+  ] as const) {
+    await start()
+    await open()
+    await page.getByLabel('Gym or machine for this exercise').fill(name)
+    if (name === 'Machine A') await makeDefault()
+    else await page.getByRole('button', { name: 'Use this machine' }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await close()
+    await weight.click()
+    await weight.fill(load)
+    await expect(weight).toHaveValue(load)
+    await reps.fill('10')
+    await reps.blur()
+    await expect(weight).toHaveValue(load)
+    await page.getByRole('button', { name: 'Complete set 1' }).click()
+    const finish = page.getByRole('dialog', { name: 'Finish workout?' })
+    await expect(async () => {
+      if (!(await finish.isVisible()))
+        await page.getByRole('button', { name: 'Finish', exact: true }).click({
+          timeout: 1500,
+        })
+      await expect(finish).toBeVisible()
+    }).toPass({ timeout: 15000 })
+    await finish.getByRole('button', { name: 'Finish Workout' }).click()
+    await expect(page).toHaveURL(/\/history\?workout=/)
+  }
+  await start()
+  for (const [name, load] of [
+    ['Machine A', '180'],
+    ['Machine B', '130'],
+    ['Machine A', '180'],
+  ] as const) {
+    await open()
+    await page.getByLabel('Saved machines').selectOption({ label: name })
+    const history = page.locator('.machine-history')
+    await expect(history).toContainText(load + ' lb')
+    await expect(history).not.toContainText(
+      load === '180' ? '130 lb' : '180 lb',
+    )
+    await close()
+    await expect(weight).toHaveValue(load)
+    await expect(reps).toHaveValue('10')
+  }
+  await weight.click()
+  await weight.fill('155')
+  await reps.focus()
+  await open()
+  await page.getByLabel('Saved machines').selectOption({ label: 'Machine B' })
+  await expect(page.locator('.machine-history')).toContainText('130 lb')
+  await makeDefault()
+  await expect(page.locator('.machine-history')).toContainText(
+    'Default machine: Machine B',
+  )
+  await close()
+  await page.reload()
+  await expect(weight).toHaveValue('155')
+  const graphs = async (view: Page) => {
+    await view.goto('/history?view=graphs')
+    await view
+      .getByRole('button', { name: 'Select exercise: Atlas Press' })
+      .click()
+    await view.getByRole('button', { name: /^Atlas Press/ }).click()
+    const selector = view.getByLabel('Machine', { exact: true })
+    await expect(selector.locator('option:checked')).toHaveText('Machine B')
+    for (const [name, estimate, volume] of [
+      ['Machine A', '240', '1,800'],
+      ['Machine B', '173.3', '1,300'],
+    ] as const) {
+      await selector.selectOption({ label: name })
+      await view
+        .getByRole('button', { name: 'Estimated 1RM', exact: true })
+        .click()
+      await expect(
+        view.getByText('Personal record · ' + estimate + ' lb'),
+      ).toBeVisible()
+      await expect(
+        view.getByLabel(
+          new RegExp(estimate + ' lb estimated one-repetition maximum'),
+        ),
+      ).toHaveCount(1)
+      await view
+        .getByRole('button', { name: 'Total volume', exact: true })
+        .click()
+      await expect(
+        view.getByLabel(new RegExp(volume + ' lb total volume')),
+      ).toHaveCount(1)
+    }
+  }
+  await graphs(page)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Data' }).click()
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export JSON backup' }).click()
+  const download = await downloadPromise
+  const backupPath = testInfo.outputPath(download.suggestedFilename())
+  await download.saveAs(backupPath)
+  await page.locator('input[type="file"]').setInputFiles(backupPath)
+  await expect(page.getByLabel('Import preview')).toBeVisible()
+  const restoreDialog = page.getByRole('dialog', {
+    name: 'Replace local data?',
+  })
+  await restoreDialog.getByLabel('Confirmation').fill('REPLACE')
+  await restoreDialog.getByRole('button', { name: 'Replace data' }).click()
+  await expect(restoreDialog).not.toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('load').catch(() => undefined)
+  await graphs(page)
+  await page.close()
+  const restarted = await context.newPage()
+  restarted.setDefaultTimeout(15000)
+  await restarted.addInitScript(() =>
+    Object.defineProperty(navigator, 'standalone', { value: true }),
+  )
+  await graphs(restarted)
 })
 
 async function createExercise(page: Page, name: string, rest: string) {

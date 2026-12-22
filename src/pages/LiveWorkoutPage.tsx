@@ -182,6 +182,7 @@ function LiveWorkoutPageContent() {
   const discardInProgressRef = useRef(false)
   const finishInProgressRef = useRef(false)
   const pendingOptimisticMutations = useRef(0)
+  const editRevision = useRef(0)
   const autoFinishPromptedRef = useRef(false)
   const exerciseTabListRef = useRef<HTMLDivElement>(null)
   const [exerciseTabOverflow, setExerciseTabOverflow] = useState({
@@ -204,10 +205,16 @@ function LiveWorkoutPageContent() {
   useEffect(() => {
     let isCurrent = true
 
+    const requestedAt = editRevision.current
     void workoutRepository
       .getActiveWorkoutStructure()
       .then((loaded) => {
-        if (!isCurrent || discardInProgressRef.current) {
+        if (
+          !isCurrent ||
+          discardInProgressRef.current ||
+          requestedAt !== editRevision.current ||
+          pendingOptimisticMutations.current > 0
+        ) {
           return
         }
         if (!loaded) {
@@ -364,6 +371,7 @@ function LiveWorkoutPageContent() {
   }
 
   function trackOptimisticMutation<T>(action: Promise<T>) {
+    editRevision.current += 1
     pendingOptimisticMutations.current += 1
     return action.finally(() => {
       pendingOptimisticMutations.current = Math.max(
@@ -1288,10 +1296,12 @@ function LiveWorkoutPageContent() {
           }}
           onSaveMachine={(label, makeDefault) =>
             trackWorkoutMutation(
-              workoutRepository.saveMachineLabel(
-                activeExercise.id,
-                label,
-                makeDefault,
+              runAfterPendingWorkoutMutations(() =>
+                workoutRepository.saveMachineLabel(
+                  activeExercise.id,
+                  label,
+                  makeDefault,
+                ),
               ),
             )
           }
@@ -1862,7 +1872,7 @@ function ExerciseWorkspace({
         aria-label={t('Exercise actions')}
       >
         <ExerciseHistory
-          key={exercise.exerciseId ?? exercise.id}
+          key={exercise.id}
           exercise={exercise}
           onSave={onSaveMachine}
         />
