@@ -16,6 +16,7 @@ import type {
 } from '@shared-types/app'
 
 export type CreateExerciseInput = {
+  machine?: boolean
   name: string
   notes?: string
   defaultRestSeconds: number
@@ -167,7 +168,9 @@ export function createExerciseRepository(database: TrainingLogDatabase = db) {
         bodyweightPercentage: input.bodyweightPercentage ?? null,
         primaryMuscleGroups: [],
         secondaryMuscleGroups: [],
-        equipmentType: defaultEquipmentForTracking(input.trackingMethodId),
+        equipmentType: input.machine
+          ? 'machine'
+          : defaultEquipmentForTracking(input.trackingMethodId),
         recordsRepsPerSide: input.recordsRepsPerSide ?? false,
         origin: 'custom',
         seedDataVersion: null,

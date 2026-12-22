@@ -30,6 +30,7 @@ import type {
   BodyweightEntry,
   DetectedWorkoutChange,
   Exercise,
+  ExerciseProgressionState,
   Food,
   FoodLogEntry,
   FoodUnitPreference,
@@ -92,6 +93,7 @@ export const BACKUP_TABLE_NAMES = [
 type DataTableName = (typeof BACKUP_TABLE_NAMES)[number]
 
 export type BackupData = {
+  exerciseProgressionStates: ExerciseProgressionState[]
   userSettings: UserSettings[]
   nutritionTargets: NutritionTarget[]
   foods: Food[]
@@ -853,6 +855,17 @@ const runClassificationSchema = z.object({
 })
 
 const backupDataSchema = z.object({
+  exerciseProgressionStates: z
+    .array(
+      z.object({
+        exerciseId: z.string().min(1),
+        score: z.number().min(0).max(3),
+        createdAt: isoTimestampSchema,
+        updatedAt: isoTimestampSchema,
+      }),
+    )
+    .optional()
+    .default([]),
   userSettings: z.array(userSettingsSchema),
   nutritionTargets: z.array(nutritionTargetSchema),
   foods: z.array(foodSchema),
@@ -1230,8 +1243,13 @@ async function readBackupData(
 ): Promise<BackupData> {
   return database.transaction(
     'r',
-    BACKUP_TABLE_NAMES.map((name) => database[name]),
+    [
+      ...BACKUP_TABLE_NAMES.map((name) => database[name]),
+      database.exerciseProgressionStates,
+    ],
     async () => ({
+      exerciseProgressionStates:
+        await database.exerciseProgressionStates.toArray(),
       userSettings: await sortedTable(database.userSettings),
       nutritionTargets: await sortedTable(database.nutritionTargets),
       foods: await sortedTable(database.foods),
@@ -1285,6 +1303,10 @@ async function sortedTable<T extends { id: string }>(table: {
 }
 
 async function putBackupData(database: TrainingLogDatabase, data: BackupData) {
+  if (data.exerciseProgressionStates?.length)
+    await database.exerciseProgressionStates.bulkPut(
+      data.exerciseProgressionStates,
+    )
   await database.userSettings.bulkPut(data.userSettings)
   await database.nutritionTargets.bulkPut(data.nutritionTargets)
   await database.foods.bulkPut(data.foods)
@@ -1460,10 +1482,7 @@ function clearableDataTables(database: TrainingLogDatabase) {
     // payload), but must still be wiped on reset/restore so a fresh import
     // does not inherit stale checkmarks.
     database.activeCycleDayChecks,
-    // Per-exercise smart-progression scores are derived from the preset (stored
-    // on userSettings and backed up) plus workout history, so they are not
-    // exported. Wipe them on reset/restore so an import cannot inherit another
-    // dataset's tailored scores; they rebuild from the preset.
+    // Older snapshots omit scores. Never inherit the device's prior scores.
     database.exerciseProgressionStates,
   ]
 }
@@ -1813,10 +1832,7 @@ function createPreview(
     applicationVersion: backup.applicationVersion,
     restoreMode: 'replace',
     currentDataWillBeReplaced: true,
-    totalRecordCount: Object.values(counts).reduce(
-      (sum, count) => sum + count,
-      0,
-    ),
+    totalRecordCount: countRecords(backup.data),
     counts,
     warnings,
     errors,
@@ -1839,14 +1855,17 @@ function invalidPreview(
 
 function emptyBackupData(): BackupData {
   return Object.fromEntries(
-    BACKUP_TABLE_NAMES.map((tableName) => [tableName, []]),
+    [...BACKUP_TABLE_NAMES, 'exerciseProgressionStates'].map((tableName) => [
+      tableName,
+      [],
+    ]),
   ) as unknown as BackupData
 }
 
 function countRecords(data: BackupData) {
   return BACKUP_TABLE_NAMES.reduce(
     (sum, tableName) => sum + data[tableName].length,
-    0,
+    data.exerciseProgressionStates?.length ?? 0,
   )
 }
 

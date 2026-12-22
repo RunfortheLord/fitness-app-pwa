@@ -1,0 +1,83 @@
+.data-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.data-panel small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.data-panel dd {
+  overflow-wrap: anywhere;
+}
+.data-actions .button,
+.backup-versions button,
+.machine-choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 2px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1rem;
+  color: var(--color-text);
+  text-align: left;
+}
+.data-actions .button + .button,
+.backup-versions button + button {
+  border-top: 1px solid var(--color-border-soft);
+}
+.data-actions svg,
+.backup-versions svg {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+.data-actions .button:disabled {
+  color: var(--color-muted);
+  opacity: 0.75;
+}
+.data-danger .button,
+.data-danger svg,
+.backup-state[data-state*='error'],
+.backup-state[data-state*='failed'] {
+  color: var(--color-danger);
+}
+.backup-state {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.backup-state::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.backup-state[data-state='Backed up'] {
+  color: #75dfad;
+}
+.backup-state[data-state='Pending'],
+.backup-state[data-state='Review conflict'] {
+  color: #ffcb77;
+}
+.backup-versions button {
+  justify-content: space-between;
+}
+.backup-versions button[aria-pressed='true'] {
+  color: var(--color-focus);
+}
+.machine-choice input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-accent);
+}
