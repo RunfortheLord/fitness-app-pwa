@@ -1,5 +1,13 @@
 # Repository Instructions
 
+## Standing workflow for Vigorune
+
+- A short change request for RunfortheLord/fitness-app-pwa authorizes the dev workflow through deployment and verification. Production always requires separate explicit approval of the release scope and passing validation. Keep auto-merge disabled unless all release safeguards are met.
+- Use the existing cloud environment only. Never use the owner's computer or local terminal. Verify the repository, dev head and environment before editing. If access fails, report the blocker and continue safe cloud checks without creating duplicate environments or Supabase projects.
+- Read applicable AGENTS.md files and docs/cloud-releases.md first. Use GitHub and deployment records as the source of truth across accounts. Diagnose bugs before editing, limit the diff and preserve existing behavior, user data and dev-only features.
+- Commit through GitHub. Run relevant tests, builds and Playwright checks with isolated fixtures. Verify the deployed dev origin against the merged revision. Report exact checks, deployment evidence and blockers. Never bypass a failed check or expose secrets.
+- Update the release guide and handoff when infrastructure changes. Keep Friends out of production and check #44 for outstanding environment verification.
+
 ## Cloud task rules
 
 - For new work start from latest dev on an isolated branch. Read only relevant sections of docs/architecture.md, docs/current-state.md and related sources. Resume existing PRs via docs/handoff.md. Reuse utilities and verified decisions. Avoid broad scans and repeated investigations.
