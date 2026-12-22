@@ -1664,11 +1664,15 @@ describe('workoutRepository', () => {
         dayId: active.days[0].id,
         localDate: testLocalDate,
       })
+    const sources = new Map<string, string>()
+    const settings = createSettingsRepository(database)
+    await settings.saveSmartProgressionExperienceLevel('novice')
     for (const [label, weight] of [
       ['A', 180],
       ['B', 130],
     ] as const) {
       const current = await start()
+      sources.set(label, current.sets[0].id)
       await repository.saveMachineLabel(
         current.exercises[0].id,
         label,
@@ -1694,6 +1698,12 @@ describe('workoutRepository', () => {
     expect((await row())?.metricValues.weight).toBe(130)
     await repository.saveMachineLabel(next.exercises[0].id, 'A')
     expect((await row())?.metricValues).toMatchObject({ weight: 180, reps: 10 })
+    await settings.saveWorkoutAutofillMode('smart_progression')
+    for (const label of ['B','A']) {
+      await repository.saveMachineLabel(next.exercises[0].id, label)
+      expect((await row())?.targetRecommendation?.sourceSetId).toBe(sources.get(label))
+    }
+    expect(await database.exerciseProgressionStates.count()).toBe(2)
     await repository.updateWorkoutSet(next.sets[0].id, {
       metricValues: { weight: 125 },
       metricValueSources: { weight: 'manual' },

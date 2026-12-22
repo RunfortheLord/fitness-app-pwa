@@ -1,4 +1,8 @@
-import { defaultMachine, normalizeMachine, progressionKey } from '@domain/defaultMachine'
+import {
+  defaultMachine,
+  normalizeMachine,
+  progressionKey,
+} from '@domain/defaultMachine'
 import { subMonths } from 'date-fns'
 
 import {
@@ -97,7 +101,10 @@ export function estimateOneRepMax(weight: number, repetitions: number) {
   return repetitions === 1 ? weight : weight * (1 + repetitions / 30)
 }
 
-export function createStrengthGraphPoints(workouts: StrengthGraphWorkout[], settings?: UserSettings) {
+export function createStrengthGraphPoints(
+  workouts: StrengthGraphWorkout[],
+  settings?: UserSettings,
+) {
   const points: StrengthGraphPoint[] = []
   for (const structure of workouts) {
     if (structure.workout.isDeload) {
@@ -142,8 +149,10 @@ export function createStrengthGraphPoints(workouts: StrengthGraphWorkout[], sett
         parentId: exercise.exerciseId,
         parentName: exercise.exerciseSnapshot.exerciseName,
         machine: exercise.machineLabel,
-        preferred: Boolean(exercise.machineLabel) &&
-          normalizeMachine(exercise.machineLabel) === normalizeMachine(defaultMachine(exercise, settings)),
+        preferred:
+          Boolean(exercise.machineLabel) &&
+          normalizeMachine(exercise.machineLabel) ===
+            normalizeMachine(defaultMachine(exercise, settings)),
         exerciseId: progressionKey(exercise.exerciseId, exercise.machineLabel),
         exerciseName: [
           exercise.exerciseSnapshot.exerciseName,
@@ -171,15 +180,23 @@ export function createStrengthGraphPoints(workouts: StrengthGraphWorkout[], sett
   return sortStrengthPoints(points)
 }
 
-export function strengthParents(points: StrengthGraphPoint[], metric: StrengthMetric) {
+export function strengthParents(
+  points: StrengthGraphPoint[],
+  metric: StrengthMetric,
+) {
   const parents = points.map((point) => ({
     ...point,
     exerciseId: point.parentId ?? point.exerciseId,
     exerciseName: point.parentName ?? point.exerciseName,
   }))
-  const eligible = new Map(listStrengthExerciseOptions(parents, metric).map((option) => [option.exerciseId, option]))
-  return listStrengthExerciseOptions(parents, 'volume').map((option) =>
-    eligible.get(option.exerciseId) ?? option,
+  const eligible = new Map(
+    listStrengthExerciseOptions(parents, metric).map((option) => [
+      option.exerciseId,
+      option,
+    ]),
+  )
+  return listStrengthExerciseOptions(parents, 'volume').map(
+    (option) => eligible.get(option.exerciseId) ?? option,
   )
 }
 

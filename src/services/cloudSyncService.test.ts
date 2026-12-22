@@ -347,7 +347,9 @@ describe('cloudSyncService', () => {
       stop = service.start({ onSuccess })
       await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(2))
       expect(write).toHaveBeenCalledTimes(2)
-      expect((await cloudSyncService.getCloudBackupInfo())?.versions).toHaveLength(1)
+      expect(
+        (await cloudSyncService.getCloudBackupInfo())?.versions,
+      ).toHaveLength(1)
     } finally {
       stop()
     }
@@ -384,8 +386,12 @@ describe('cloudSyncService', () => {
     const info = await cloudSyncService.getCloudBackupInfo()
     expect(info?.versions).toEqual(expected.slice(1, 4))
     expect(Object.keys(info?.versionCounts ?? {})).toHaveLength(3)
-    await expect(cloudSyncService.restoreFromCloud(undefined, first.updatedAt)).rejects.toThrow('Another device')
-    await expect(cloudSyncService.backupToCloud(first.updatedAt)).rejects.toThrow('Another device')
+    await expect(
+      cloudSyncService.restoreFromCloud(undefined, first.updatedAt),
+    ).rejects.toThrow('Another device')
+    await expect(
+      cloudSyncService.backupToCloud(first.updatedAt),
+    ).rejects.toThrow('Another device')
   })
 
   it('rejects an oversized snapshot before opening the backups table', async () => {
@@ -413,7 +419,10 @@ function mockSelectRow(row: unknown) {
   return select
 }
 
-function mockVersionedCloud(initial?: { updated_at: string; snapshot: unknown }) {
+function mockVersionedCloud(initial?: {
+  updated_at: string
+  snapshot: unknown
+}) {
   type Row = { updated_at: string; snapshot: unknown }
   let current: Row | null = initial ?? null
   let conflict = false

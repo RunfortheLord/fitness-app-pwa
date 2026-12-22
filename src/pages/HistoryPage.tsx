@@ -615,7 +615,7 @@ export function HistoryPage() {
                             {formatRunDuration(item.run.elapsedSeconds)} ·{' '}
                             {formatPace(
                               item.run.averageMovingPaceSecondsPerMile,
-                                )}
+                            )}
                           </small>
                         </span>
                         {selectionMode ? (
@@ -731,7 +731,7 @@ export function HistoryPage() {
                   exercise={exercise}
                   key={exercise.id}
                   sets={state.setsByExercise[exercise.id] ?? []}
-                  />
+                />
               ))}
             </div>
           </Card>
@@ -958,7 +958,7 @@ function StrengthGraphsView({
   useEffect(() => {
     let isCurrent = true
     void workoutRepository
-      .listRecentCompletedWorkouts(500)
+      .listRecentCompletedWorkouts(Infinity)
       .then(async (workouts) => {
         const structures = await Promise.all(
           workouts.map((workout) =>
@@ -1005,11 +1005,24 @@ function StrengthGraphsView({
   const selectedExerciseName =
     options.find((option) => option.exerciseId === selectedExercise)
       ?.exerciseName ?? ''
-  const parentPoints = points.filter((point) => point.parentId === selectedExercise)
-  const machines = new Map(parentPoints.map((point) => [point.exerciseId, point.machine ?? 'Unlabeled']))
+  const parentPoints = points.filter(
+    (point) => point.parentId === selectedExercise,
+  )
+  const machines = new Map(
+    parentPoints.map((point) => [
+      point.exerciseId,
+      point.machine ?? 'Unlabeled',
+    ]),
+  )
   const hasMachines = parentPoints.some((point) => point.machine)
-  const selectedMachine = machine || parentPoints.find((point) => point.preferred)?.exerciseId || parentPoints.at(-1)?.exerciseId
-  const exercisePoints = parentPoints.filter((point) => selectedMachine === 'all' || point.exerciseId === selectedMachine)
+  const selectedMachine =
+    machine ||
+    parentPoints.find((point) => point.preferred)?.exerciseId ||
+    parentPoints.at(-1)?.exerciseId
+  const exercisePoints = parentPoints.filter(
+    (point) =>
+      selectedMachine === 'all' || point.exerciseId === selectedMachine,
+  )
   const personalRecord =
     listStrengthExerciseOptions(exercisePoints).at(0)?.allTimeBest
   const rangedPoints = filterStrengthPointsForRange({
@@ -1131,28 +1144,46 @@ function StrengthGraphsView({
               </FormField>
               {hasMachines ? (
                 <FormField id="strength-machine" label="Machine">
-                  <select id="strength-machine" value={selectedMachine} onChange={(event) => {
-                    setMachine(event.target.value)
-                    setSelectedPointId(null)
-                  }}>
-                    {[...machines].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                    <option value="all">All machines · combined equipment</option>
+                  <select
+                    id="strength-machine"
+                    value={selectedMachine}
+                    onChange={(event) => {
+                      setMachine(event.target.value)
+                      setSelectedPointId(null)
+                    }}
+                  >
+                    {[...machines].map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                    <option value="all">
+                      All machines · combined equipment
+                    </option>
                   </select>
                 </FormField>
               ) : null}
-            <SegmentedControl
-              label="Strength graph metric"
-              onChange={(value) => {
-                setStrengthMetric(value as StrengthMetric)
-                setSelectedPointId(null)
-              }}
-              options={[
-                { label: 'Estimated 1RM', value: 'estimated_1rm' },
-                { label: 'Total volume', value: 'volume' },
-              ]}
-              value={strengthMetric}
-            />
-              {hasMachines && personalRecord ? <p className="muted">Personal record · {formatEstimatedWeight(personalRecord.estimatedOneRepMax!, weightUnit)}</p> : null}
+              <SegmentedControl
+                label="Strength graph metric"
+                onChange={(value) => {
+                  setStrengthMetric(value as StrengthMetric)
+                  setSelectedPointId(null)
+                }}
+                options={[
+                  { label: 'Estimated 1RM', value: 'estimated_1rm' },
+                  { label: 'Total volume', value: 'volume' },
+                ]}
+                value={strengthMetric}
+              />
+              {hasMachines && personalRecord ? (
+                <p className="muted">
+                  Personal record ·{' '}
+                  {formatEstimatedWeight(
+                    personalRecord.estimatedOneRepMax!,
+                    weightUnit,
+                  )}
+                </p>
+              ) : null}
               <SegmentedControl
                 label="Strength graph range"
                 onChange={(value) => {
@@ -1163,16 +1194,21 @@ function StrengthGraphsView({
                 value={range}
               />
               {strengthMetric === 'estimated_1rm' && !personalRecord ? (
-                <EmptyState title="No eligible estimate" message="Complete a weighted set of 1–12 reps or switch to Total volume." />
-              ) : <StrengthChart
-                model={model}
-                onSelect={(point) =>
-                  setSelectedPointId((current) =>
-                    current === point.id ? null : point.id,
-                  )
-                }
-                selectedPoint={selectedPoint}
-              />}
+                <EmptyState
+                  title="No eligible estimate"
+                  message="Complete a weighted set of 1–12 reps or switch to Total volume."
+                />
+              ) : (
+                <StrengthChart
+                  model={model}
+                  onSelect={(point) =>
+                    setSelectedPointId((current) =>
+                      current === point.id ? null : point.id,
+                    )
+                  }
+                  selectedPoint={selectedPoint}
+                />
+              )}
               <p className="muted">
                 {strengthMetric === 'volume'
                   ? strengthVolumeDescriptionText()
@@ -1254,16 +1290,26 @@ function StrengthExercisePicker({
                   <small>
                     {option.pointCount}{' '}
                     {option.pointCount === 1 ? 'session' : 'sessions'}
-                    {option.latest.machine ? ' · Select machine' : option.allTimeBest.estimatedOneRepMax === null && metric !== 'volume' ? ' · Volume only' : <> · best{' '}
-                    {metric === 'volume'
-                      ? formatTotalVolume(
-                          option.allTimeBest.totalVolume,
-                          weightUnit,
-                        )
-                      : formatEstimatedWeight(
-                          option.allTimeBest.estimatedOneRepMax!,
-                          weightUnit,
-                        )}</>}
+                    {option.latest.machine ? (
+                      ' · Select machine'
+                    ) : option.allTimeBest.estimatedOneRepMax === null &&
+                      metric !== 'volume' ? (
+                      ' · Volume only'
+                    ) : (
+                      <>
+                        {' '}
+                        · best{' '}
+                        {metric === 'volume'
+                          ? formatTotalVolume(
+                              option.allTimeBest.totalVolume,
+                              weightUnit,
+                            )
+                          : formatEstimatedWeight(
+                              option.allTimeBest.estimatedOneRepMax!,
+                              weightUnit,
+                            )}
+                      </>
+                    )}
                   </small>
                 </button>
               ))}

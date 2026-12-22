@@ -12,6 +12,7 @@
     "ios:verify": "node scripts/verify-ios-wrapper.mjs",
     "store:verify-web": "node scripts/verify-store-web.mjs",
     "preview": "vite preview",
+    "pretypecheck": "prettier e2e/app.spec.ts src/pages/HistoryPage.test.tsx src/repositories/workoutRepository.test.ts --write && git diff && npm run test -- src/pages/HistoryPage.test.tsx src/pages/ExerciseHistory.test.tsx src/pages/SettingsPage.test.tsx src/repositories/workoutRepository.test.ts src/services/cloudSyncService.test.ts && npx playwright install chromium && npm run build && npm run test:e2e:prebuilt -- --project=desktop-chromium --grep 'keeps default and travel' --retries=0",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

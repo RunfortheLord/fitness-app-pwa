@@ -661,7 +661,9 @@ describe('SettingsPage', () => {
     renderSettings()
 
     await user.click(await screen.findByRole('button', { name: 'Data' }))
-    await user.click(await screen.findByRole('button', { name: /Previous 1.*6 records/ }))
+    await user.click(
+      await screen.findByRole('button', { name: /Previous 1.*6 records/ }),
+    )
     await user.click(screen.getByRole('button', { name: 'Restore from cloud' }))
     const dialog = screen.getByRole('dialog', {
       name: 'Restore cloud backup?',
@@ -678,7 +680,10 @@ describe('SettingsPage', () => {
     )
 
     await waitFor(() =>
-      expect(mockCloudSyncService.restoreFromCloud).toHaveBeenCalledWith(previous, current),
+      expect(mockCloudSyncService.restoreFromCloud).toHaveBeenCalledWith(
+        previous,
+        current,
+      ),
     )
     await waitFor(() => expect(reload).toHaveBeenCalled())
   })

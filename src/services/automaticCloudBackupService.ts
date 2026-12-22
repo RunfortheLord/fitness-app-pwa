@@ -194,7 +194,7 @@ export function createAutomaticCloudBackupService({
         backupBlocked = true
         backupQueued = true
         publish('Review conflict')
-          callbacks.onBlocked?.()
+        callbacks.onBlocked?.()
         return
       }
       if (active) {

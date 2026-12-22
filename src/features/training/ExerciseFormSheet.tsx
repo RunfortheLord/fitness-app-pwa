@@ -102,9 +102,9 @@ export function ExerciseFormSheet({
     const action = exercise
       ? exerciseRepository.updateExercise(exercise.id, parsed.value)
       : exerciseRepository.createExercise({
-            ...parsed.value,
-            machine: machine && form.trackingMethodId === 'weight_reps',
-          })
+          ...parsed.value,
+          machine: machine && form.trackingMethodId === 'weight_reps',
+        })
 
     void action.then(onSaved).catch((caught: unknown) => {
       setError(
