@@ -56,3 +56,13 @@ the release pull request. The build checks main-bound pull requests for known
 development-only Friends files and dev deployment settings. Keep that guard
 in the release branch. Change the exclusions only with a reviewed feature
 release. After a production-only fix, port that fix to dev separately.
+
+## Fast start and merge safeguards
+
+For a new task in a clean cloud workspace run `bash scripts/start-task.sh short-name` once. For an existing PR fetch its branch instead. In Codex select dev and Node 24. Use `bash scripts/cloud-setup.sh` for setup and after lockfile changes. Append `--unit-only` for browser-free edits outside CI. Cache npm downloads, never credentials or mutable test data.
+
+Run `npm test -- src/domain` for domain edits or the affected suite. Open a PR to dev. Review changed files, migrations and flags. Require the latest Validate and both Vercel results and smoke-test the intended preview with fixtures. For high risk or production require the full gate before merge.
+
+Enable native auto-merge per explicitly authorized dev PR only when enforced rules require current independent approval, up-to-date checks and preview success. Never bypass conflicts or failed, missing or stale checks. Otherwise merge only after manual review and verification. Record the result per [handoff](handoff.md).
+
+Test updates on the same installed origin with disposable data. Start a workout, deploy, resume online, confirm no mid-session reload, finish and accept the update and verify progress, authentication and offline reopen. Never clear storage, uninstall or reverse migrations as a rollback.
