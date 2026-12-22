@@ -47,8 +47,11 @@ Apple use the same local-first, PKCE relay, and deletion boundaries.
 - Restore is replace-only. It clears local app data before importing the
   validated cloud snapshot.
 - There is no realtime sync, merge, conflict resolution, or automatic restore.
-- The latest successful snapshot replaces the previous `public.backups` row;
-  cloud backup does not provide version history.
+- A single account row stores the latest snapshot plus up to three earlier
+  versions. The newest backup takes priority under the 8 MiB row limit.
+  Older clients may replace this history. Inserts and timestamp-conditional
+  updates reject concurrent changes. A failed comparison leaves local data
+  intact. Restoring an earlier version replaces device records only.
 - A final serialized backup row larger than 8 MiB is rejected before any Supabase
   request. Restore format and replace-only behavior are unchanged.
 - The automatic overwrite guard selects only `updated_at`; it does not download

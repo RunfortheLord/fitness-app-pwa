@@ -1017,6 +1017,12 @@ export function createBackupService(database: TrainingLogDatabase = db) {
 
     validateBackup,
 
+    async previewRecoveryPoint(){
+const entry=await database.backupMetadata.get('before-replace')
+if(!entry)return null
+return validateBackup(entry.recoverySnapshot,'Before last restore')
+},
+
     async restoreReplace(backup: JsonBackup, now = new Date()) {
       const validation = validateBackup(backup, 'selected backup')
       if (!validation.ok) {
@@ -1027,6 +1033,10 @@ export function createBackupService(database: TrainingLogDatabase = db) {
 
       const importedAt = now.toISOString()
       await database.transaction('rw', writableTables(database), async () => {
+        const data=await readBackupData(database,{includeRunSamples:true})
+const recoverySnapshot:JsonBackup={backupFormatVersion:BACKUP_FORMAT_VERSION,databaseSchemaVersion:DATABASE_SCHEMA_VERSION,applicationVersion:APPLICATION_VERSION,exportedAt:importedAt,data}
+await database.backupMetadata.bulkDelete(['deleted-workout','before-replace'])
+await database.backupMetadata.put({id:'before-replace',mode:'export',exportedAt:null,importedAt:null,createdAt:importedAt,updatedAt:importedAt,databaseSchemaVersion:DATABASE_SCHEMA_VERSION,backupSchemaVersion:BACKUP_FORMAT_VERSION,summary:'Before last restore',recoverySnapshot})
         await Promise.all(
           clearableDataTables(database).map((table) => table.clear()),
         )
@@ -1058,6 +1068,7 @@ export function createBackupService(database: TrainingLogDatabase = db) {
     async clearAllData(now = new Date()) {
       const clearedAt = now.toISOString()
       await database.transaction('rw', writableTables(database), async () => {
+await database.backupMetadata.clear()
         await Promise.all(
           clearableDataTables(database).map((table) => table.clear()),
         )

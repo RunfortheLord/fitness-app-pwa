@@ -134,8 +134,13 @@ export function createStrengthGraphPoints(workouts: StrengthGraphWorkout[]) {
       const representativeSet = bestEstimate ?? completedSets[0]
       points.push({
         id: `${structure.workout.id}:${exercise.id}`,
-        exerciseId: progressionKey(exercise.exerciseId,exercise.machineLabel),
-        exerciseName: [exercise.exerciseSnapshot.exerciseName,exercise.machineLabel].filter(Boolean).join(' · '),
+        exerciseId: progressionKey(exercise.exerciseId, exercise.machineLabel),
+        exerciseName: [
+          exercise.exerciseSnapshot.exerciseName,
+          exercise.machineLabel,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         workoutId: structure.workout.id,
         localDate: structure.workout.localDate,
         completedAt: structure.workout.completedAt,

@@ -45,3 +45,15 @@ provider keys, or a local Vercel login into the repository.
    rollback, identify the last known good deployment of the same project,
    obtain release approval and use Vercel rollback. Reconcile Git with an
    explicit revert after reviewing any data migrations. Never force-push.
+
+
+## Selective release review
+
+Start a release branch from the latest main and compare the approved dev pull
+request with it. Apply only its reviewed changes. Use the GitHub Files changed
+view to check for unrelated UI, migrations and environment flags. Record the
+source revision, affected data, rollback revision and any omitted features in
+the release pull request. The build checks main-bound pull requests for known
+development-only Friends files and dev deployment settings. Keep that guard
+in the release branch. Change the exclusions only with a reviewed feature
+release. After a production-only fix, port that fix to dev separately.

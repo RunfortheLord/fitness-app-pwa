@@ -1,6 +1,6 @@
 import { defaultMachine, machineKey, normalizeMachine, progressionKey } from '@domain/defaultMachine'
 import { createSettingsRepository } from './settingsRepository'
-import { db, type TrainingLogDatabase } from '@db/database'
+import { db,DATABASE_SCHEMA_VERSION,BACKUP_SCHEMA_VERSION, type TrainingLogDatabase } from '@db/database'
 import {
   qualifiesForWorkoutHistory,
   type WorkoutHistoryStructure,
@@ -2742,10 +2742,22 @@ return {...structure,exercises:await resolveMachineLabels(structure.exercises)}
       return structures.map((structure) => structure.workout)
     },
 
+    async recoverDeletedWorkout(){
+await database.transaction('rw',[database.backupMetadata,database.workoutHistoryEntries,database.workoutHistoryExercises,database.workoutHistorySets,database.detectedWorkoutChanges,database.appliedWorkoutChanges],async()=>{
+const saved=(await database.backupMetadata.get('deleted-workout'))?.deletedWorkout
+if(!saved)throw new Error('No deleted workout is available on this device.')
+await database.workoutHistoryEntries.add(saved.workout)
+await database.workoutHistoryExercises.bulkAdd(saved.exercises)
+await database.workoutHistorySets.bulkAdd(saved.sets)
+await database.detectedWorkoutChanges.bulkAdd(saved.detected)
+await database.appliedWorkoutChanges.bulkAdd(saved.applied)
+await database.backupMetadata.delete('deleted-workout')
+})
+},
     async deleteWorkoutHistory(workoutId: string) {
       await database.transaction(
         'rw',
-        [
+        [database.backupMetadata,
           database.workoutHistoryEntries,
           database.workoutHistoryExercises,
           database.workoutHistorySets,
@@ -2757,6 +2769,8 @@ return {...structure,exercises:await resolveMachineLabels(structure.exercises)}
           if (!workout) {
             throw new Error(`Workout history ${workoutId} was not found.`)
           }
+          const now=new Date().toISOString()
+await database.backupMetadata.put({id:'deleted-workout',mode:'export',databaseSchemaVersion:DATABASE_SCHEMA_VERSION,backupSchemaVersion:BACKUP_SCHEMA_VERSION,createdAt:now,updatedAt:now,exportedAt:null,importedAt:null,summary:'Last deleted workout',deletedWorkout:{workout,exercises:await database.workoutHistoryExercises.where({workoutId}).toArray(),sets:await database.workoutHistorySets.where({workoutId}).toArray(),detected:await database.detectedWorkoutChanges.where({workoutId}).toArray(),applied:await database.appliedWorkoutChanges.where({workoutId}).toArray()}})
           await database.workoutHistorySets.where({ workoutId }).delete()
           await database.workoutHistoryExercises.where({ workoutId }).delete()
           await database.detectedWorkoutChanges.where({ workoutId }).delete()

@@ -808,6 +808,14 @@ export type AppliedWorkoutChange = {
 }
 
 export type BackupMetadata = {
+  recoverySnapshot?: unknown
+  deletedWorkout?: {
+    workout: WorkoutHistoryEntry
+    exercises: WorkoutHistoryExercise[]
+    sets: WorkoutHistorySet[]
+    detected: DetectedWorkoutChange[]
+    applied: AppliedWorkoutChange[]
+  }
   id: string
   backupSchemaVersion: number
   databaseSchemaVersion: number

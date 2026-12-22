@@ -16,7 +16,6 @@ export function defaultMachine(
   return settings?.machineDefaults?.[machineKey(exercise)] ?? ''
 }
 
-
 export function normalizeMachine(label?: string) {
   return label?.trim().replace(/\s+/g, ' ').toLowerCase() ?? ''
 }

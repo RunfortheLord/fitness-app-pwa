@@ -1622,6 +1622,19 @@ describe('workoutRepository', () => {
     ])
   })
 
+  it('recovers one deleted workout with its sets without duplicating history',async()=>{
+const program=await seedProgram(database)
+const active=await createProgramRepository(database).activateTemplate(program.template.id)
+const repository=createWorkoutRepository(database)
+const current=await repository.startWorkout({activeCycleId:active.cycle.id,dayId:active.days[0].id,localDate:testLocalDate})
+await repository.updateWorkoutSet(current.sets[0].id,{metricValues:{weight:100,reps:5},completed:true})
+await repository.completeWorkout({workoutId:current.workout.id})
+await repository.deleteWorkoutHistory(current.workout.id)
+expect(await database.workoutHistoryEntries.count()).toBe(0)
+await repository.recoverDeletedWorkout()
+expect((await database.workoutHistorySets.get(current.sets[0].id))?.metricValues.weight).toBe(100)
+await expect(repository.recoverDeletedWorkout()).rejects.toThrow('No deleted workout')
+})
   it('separates machine history and refreshes only automatic set values',async()=>{
 const program=await seedProgram(database)
 const active=await createProgramRepository(database).activateTemplate(program.template.id)

@@ -28,7 +28,9 @@ describe('strength progress calculations', () => {
     })
     const points = createStrengthGraphPoints(sessions)
     expect(new Set(points.map((point) => point.exerciseId)).size).toBe(2)
-    expect(points.find((point) => point.exerciseName.endsWith('South'))?.totalVolume).toBe(101)
+    expect(
+      points.find((point) => point.exerciseName.endsWith('South'))?.totalVolume,
+    ).toBe(101)
   })
 
   it('uses entered weight for one rep and Epley for multi-rep sets', () => {

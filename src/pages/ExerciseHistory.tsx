@@ -130,7 +130,8 @@ function HistoryContent({ exercise, onSave }: Props) {
           !data.isMachine ||
           all ||
           !label ||
-          normalizeMachine(row.machineLabel || fallback) === normalizeMachine(label),
+          normalizeMachine(row.machineLabel || fallback) ===
+            normalizeMachine(label),
       ),
     }))
     .filter((session) => session.entries.length)
