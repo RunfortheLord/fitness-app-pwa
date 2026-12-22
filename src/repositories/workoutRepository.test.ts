@@ -1622,6 +1622,28 @@ describe('workoutRepository', () => {
     ])
   })
 
+  it('separates machine history and refreshes only automatic set values',async()=>{
+const program=await seedProgram(database)
+const active=await createProgramRepository(database).activateTemplate(program.template.id)
+const repository=createWorkoutRepository(database)
+await database.exercises.update(active.exercises[0].exerciseId,{equipmentType:'machine'})
+const start=()=>repository.startWorkout({activeCycleId:active.cycle.id,dayId:active.days[0].id,localDate:testLocalDate})
+for(const [label,weight] of [['A',180],['B',130]] as const){
+const current=await start()
+await repository.saveMachineLabel(current.exercises[0].id,label,label==='A')
+await repository.updateWorkoutSet(current.sets[0].id,{metricValues:{weight,reps:8},completed:true})
+await repository.completeWorkout({workoutId:current.workout.id,completedAt:current.workout.startedAt})
+}
+const next=await start()
+expect(next.sets[0].metricValues.weight).toBe(180)
+await repository.saveMachineLabel(next.exercises[0].id,'b')
+const row=()=>database.workoutSets.get(next.sets[0].id)
+expect((await row())?.metricValues.weight).toBe(130)
+await repository.updateWorkoutSet(next.sets[0].id,{metricValues:{weight:120,reps:8},completed:true})
+await repository.saveMachineLabel(next.exercises[0].id,'A')
+expect((await row())?.metricValues.weight).toBe(120)
+})
+
   it('prefills the same-day sequence and advances one repetition without flattening loads in smart mode', async () => {
     const program = await seedProgram(database)
     const active = await createProgramRepository(database).activateTemplate(

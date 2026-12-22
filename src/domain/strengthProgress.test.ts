@@ -16,6 +16,21 @@ import type {
 } from '@shared-types/app'
 
 describe('strength progress calculations', () => {
+  it('keeps machine estimates and volume in separate series', () => {
+    const sessions = ['North', 'South', ' north '].map((label, index) => {
+      const entry = structure({
+        workoutId: String(index),
+        completedAt: '2026-06-01T12:00:00.000Z',
+        sets: [set({ id: String(index), weight: 100 + index, reps: 1 })],
+      })
+      entry.exercises[0].machineLabel = label
+      return entry
+    })
+    const points = createStrengthGraphPoints(sessions)
+    expect(new Set(points.map((point) => point.exerciseId)).size).toBe(2)
+    expect(points.find((point) => point.exerciseName.endsWith('South'))?.totalVolume).toBe(101)
+  })
+
   it('uses entered weight for one rep and Epley for multi-rep sets', () => {
     expect(estimateOneRepMax(225, 1)).toBe(225)
     expect(estimateOneRepMax(200, 6)).toBeCloseTo(240)

@@ -13,7 +13,7 @@ import {
   formatHistorySetMetric,
   historyMetricsForExercise,
 } from '@domain/historyDisplay'
-import { defaultMachine } from '@domain/defaultMachine'
+import { defaultMachine, normalizeMachine } from '@domain/defaultMachine'
 import { formatWeight } from '@domain/weightUnits'
 import { useWeightUnit } from '@hooks/useWeightUnit'
 import { settingsRepository } from '@repositories/settingsRepository'
@@ -130,7 +130,7 @@ function HistoryContent({ exercise, onSave }: Props) {
           !data.isMachine ||
           all ||
           !label ||
-          (row.machineLabel || fallback) === label,
+          normalizeMachine(row.machineLabel || fallback) === normalizeMachine(label),
       ),
     }))
     .filter((session) => session.entries.length)
@@ -161,7 +161,7 @@ function HistoryContent({ exercise, onSave }: Props) {
           <FormField
             id="machine-name"
             label="Gym or machine for this exercise"
-            helpText="Applies to all sets of this exercise today. Autofill stays unchanged."
+            helpText="Applies to all sets today. Refreshes automatic suggestions and keeps your entries."
           >
             <input
               id="machine-name"

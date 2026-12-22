@@ -1,4 +1,4 @@
-import { defaultMachine, machineKey } from '@domain/defaultMachine'
+import { defaultMachine, machineKey, normalizeMachine, progressionKey } from '@domain/defaultMachine'
 import { createSettingsRepository } from './settingsRepository'
 import { db, type TrainingLogDatabase } from '@db/database'
 import {
@@ -212,6 +212,193 @@ export function createWorkoutRepository(
     }))
   }
 
+async function planPrefill(workout:Workout, workoutExercise:WorkoutExercise, sourceForWorkout:ActiveCycleWorkoutExercise, now:string){
+const settings=await database.userSettings.get('settings')
+const workoutAutofillMode=settings?.workoutAutofillMode??'history_copy'
+const rirTrackingEnabled=settings?.rirTrackingEnabled??false
+const deload=Boolean(workout.isDeload)
+const sessionRirEnabled=rirTrackingEnabled||deload||Boolean(workout.periodizedSession)
+const machineLabel=workoutExercise.machineLabel||defaultMachine(workoutExercise,settings)
+            const trackingMethodId =
+              sourceForWorkout.exerciseSnapshot.trackingMethodId
+            const sameDayPreviousSets = await getPreviousCompletedExerciseSets({machineLabel,
+              database,
+              exerciseId: sourceForWorkout.exerciseId,
+              exerciseName: sourceForWorkout.exerciseSnapshot.exerciseName,
+              trackingMethodId,
+              beforeStartedAt: now,
+              sourceDayId: workout.sourceDayId,
+              excludeDeload: true,
+            })
+            const latestPreviousSets = await getPreviousCompletedExerciseSets({machineLabel,
+              database,
+              exerciseId: sourceForWorkout.exerciseId,
+              exerciseName: sourceForWorkout.exerciseSnapshot.exerciseName,
+              trackingMethodId,
+              beforeStartedAt: now,
+              excludeDeload: true,
+            })
+            const previousSets =
+              workoutAutofillMode === 'smart_progression' && !deload
+                ? latestPreviousSets
+                : sameDayPreviousSets.length
+                  ? sameDayPreviousSets
+                  : latestPreviousSets
+            const previousSetsAreFromSameDay = Boolean(
+              previousSets.length &&
+              sameDayPreviousSets.length &&
+              previousSets[0].workoutId === sameDayPreviousSets[0].workoutId,
+            )
+            const performancePrefill =
+              deload && repBasedTrackingMethod(trackingMethodId)
+                ? buildDeloadPrefillPlan({
+                    previousSets: previousSets
+                      .filter(
+                        (set) =>
+                          set.completed && set.metricValues.failed !== true,
+                      )
+                      .flatMap((set) => {
+                        const reps = set.metricValues.reps
+                        if (
+                          typeof reps !== 'number' ||
+                          !Number.isFinite(reps) ||
+                          reps <= 0
+                        ) {
+                          return []
+                        }
+                        const metricKey = loadMetricKey(trackingMethodId)
+                        const load = metricKey
+                          ? set.metricValues[metricKey]
+                          : null
+                        if (
+                          metricKey &&
+                          (typeof load !== 'number' || !Number.isFinite(load))
+                        ) {
+                          return []
+                        }
+                        return [
+                          {
+                            id: set.id,
+                            setNumber: set.setNumber,
+                            load: typeof load === 'number' ? load : null,
+                            reps,
+                            rir: set.rir,
+                          },
+                        ]
+                      }),
+                    targetSetCount: sourceForWorkout.targetSetCount,
+                    targetRepsMin: sourceForWorkout.targetRepsMin,
+                    targetRepsMax: sourceForWorkout.targetRepsMax,
+                    targetRir: sourceForWorkout.targetRir,
+                    trackingMethodId,
+                  })
+                : workoutAutofillMode === 'smart_progression' &&
+                    repBasedTrackingMethod(trackingMethodId)
+                  ? buildWorkoutPrefillPlan({
+                      previousSets: previousSets
+                        .filter(
+                          (set) =>
+                            set.completed && set.metricValues.failed !== true,
+                        )
+                        .flatMap((set) => {
+                          const reps = set.metricValues.reps
+                          if (
+                            typeof reps !== 'number' ||
+                            !Number.isFinite(reps) ||
+                            reps <= 0
+                          ) {
+                            return []
+                          }
+                          const metricKey = loadMetricKey(trackingMethodId)
+                          const load = metricKey
+                            ? set.metricValues[metricKey]
+                            : null
+                          if (
+                            metricKey &&
+                            (typeof load !== 'number' || !Number.isFinite(load))
+                          ) {
+                            return []
+                          }
+                          return [
+                            {
+                              id: set.id,
+                              setNumber: set.setNumber,
+                              load: typeof load === 'number' ? load : null,
+                              reps,
+                              rir: sessionRirEnabled ? set.rir : null,
+                            },
+                          ]
+                        }),
+                      targetSetCount: sourceForWorkout.targetSetCount,
+                      targetRepsMin: sourceForWorkout.targetRepsMin,
+                      targetRepsMax: sourceForWorkout.targetRepsMax,
+                      targetRir: rirTrackingEnabled
+                        ? sourceForWorkout.targetRir
+                        : null,
+                      trackingMethodId,
+                      sameProgramDay: previousSetsAreFromSameDay,
+                      repClimbPerSession: await exerciseRepClimbPerSession(
+                        database,
+                        settings?.smartProgressionBaselineLevel,
+                        progressionKey(sourceForWorkout.exerciseId,machineLabel),
+                      ),
+                    })
+                  : null
+return (setNumber:number):Pick<WorkoutSet,'targetRecommendation'|'metricValues'|'metricValueSources'>=>{
+              const originalTarget = createOriginalTargetSnapshot(
+                sourceForWorkout,
+                sourceForWorkout.exerciseSnapshot.trackingMethodId,
+              )
+              const plannedSet = performancePrefill?.sets[setNumber - 1]
+              const metricKey = loadMetricKey(trackingMethodId)
+              const prefill = plannedSet
+                ? {
+                    suggestedLoad: plannedSet.load,
+                    sourceSetId: plannedSet.sourceSetId,
+                    sourceSetNumber: plannedSet.sourceSetNumber,
+                    metricValues: {
+                      ...(metricKey && plannedSet.load !== null
+                        ? { [metricKey]: plannedSet.load }
+                        : {}),
+                      reps: plannedSet.reps,
+                    },
+                  }
+                : workoutAutofillMode === 'history_copy' ||
+                    !repBasedTrackingMethod(trackingMethodId)
+                  ? preloggedMetricValuesForSet({ previousSets, setNumber })
+                  : null
+return {                targetRecommendation:
+                  prefill?.suggestedLoad !== null &&
+                  prefill?.suggestedLoad !== undefined &&
+                  originalTarget
+                    ? {
+                        version: 1,
+                        originalTarget,
+                        suggestedTarget: {
+                          ...originalTarget,
+                          targetWeight: prefill.suggestedLoad,
+                        },
+                        userEditedTarget: null,
+                        reason: performancePrefill?.loadProgressed
+                          ? 'above_range_increase_difficulty'
+                          : 'within_range_hold',
+                        explanation: `${performancePrefill?.loadProgressed ? 'Progressed' : 'Estimated'} from your most recent ${sameDayPreviousSets.length ? 'same-day ' : ''}completed ${sourceForWorkout.exerciseSnapshot.exerciseName} set sequence.`,
+                        sourceSetId: prefill.sourceSetId,
+                        generatedAt: now,
+                      }
+                    : null,
+                metricValues:
+                  prefill?.metricValues ?? initialMetricValuesForSet(),
+                metricValueSources: prefill
+                  ? Object.fromEntries(
+                      Object.keys(prefill.metricValues).map((key) => [
+                        key,
+                        'auto',
+                      ]),
+                    )
+                  : {},}
+}
+}
   // Dedupe concurrent finish requests for the same workout. Finishing deletes
   // the active workout, so a second press mid-flight (for example after the
   // Live Workout screen unmounts and remounts) would otherwise throw
@@ -268,8 +455,6 @@ export function createWorkoutRepository(
             ? await database.programTemplates.get(cycle.sourceTemplateId)
             : undefined
           const settings = await database.userSettings.get('settings')
-          const workoutAutofillMode =
-            settings?.workoutAutofillMode ?? 'history_copy'
           const rirTrackingEnabled = settings?.rirTrackingEnabled ?? false
           if (!cycle || !day || day.activeCycleId !== cycle.id) {
             throw new Error('Active cycle workout day was not found.')
@@ -542,131 +727,7 @@ export function createWorkoutRepository(
               }
               continue
             }
-            const trackingMethodId =
-              sourceForWorkout.exerciseSnapshot.trackingMethodId
-            const sameDayPreviousSets = await getPreviousCompletedExerciseSets({
-              database,
-              exerciseId: sourceForWorkout.exerciseId,
-              exerciseName: sourceForWorkout.exerciseSnapshot.exerciseName,
-              trackingMethodId,
-              beforeStartedAt: now,
-              sourceDayId: day.id,
-              excludeDeload: true,
-            })
-            const latestPreviousSets = await getPreviousCompletedExerciseSets({
-              database,
-              exerciseId: sourceForWorkout.exerciseId,
-              exerciseName: sourceForWorkout.exerciseSnapshot.exerciseName,
-              trackingMethodId,
-              beforeStartedAt: now,
-              excludeDeload: true,
-            })
-            const previousSets =
-              workoutAutofillMode === 'smart_progression' && !deload
-                ? latestPreviousSets
-                : sameDayPreviousSets.length
-                  ? sameDayPreviousSets
-                  : latestPreviousSets
-            const previousSetsAreFromSameDay = Boolean(
-              previousSets.length &&
-              sameDayPreviousSets.length &&
-              previousSets[0].workoutId === sameDayPreviousSets[0].workoutId,
-            )
-            const performancePrefill =
-              deload && repBasedTrackingMethod(trackingMethodId)
-                ? buildDeloadPrefillPlan({
-                    previousSets: previousSets
-                      .filter(
-                        (set) =>
-                          set.completed && set.metricValues.failed !== true,
-                      )
-                      .flatMap((set) => {
-                        const reps = set.metricValues.reps
-                        if (
-                          typeof reps !== 'number' ||
-                          !Number.isFinite(reps) ||
-                          reps <= 0
-                        ) {
-                          return []
-                        }
-                        const metricKey = loadMetricKey(trackingMethodId)
-                        const load = metricKey
-                          ? set.metricValues[metricKey]
-                          : null
-                        if (
-                          metricKey &&
-                          (typeof load !== 'number' || !Number.isFinite(load))
-                        ) {
-                          return []
-                        }
-                        return [
-                          {
-                            id: set.id,
-                            setNumber: set.setNumber,
-                            load: typeof load === 'number' ? load : null,
-                            reps,
-                            rir: set.rir,
-                          },
-                        ]
-                      }),
-                    targetSetCount: sourceForWorkout.targetSetCount,
-                    targetRepsMin: sourceForWorkout.targetRepsMin,
-                    targetRepsMax: sourceForWorkout.targetRepsMax,
-                    targetRir: sourceExercise.targetRir,
-                    trackingMethodId,
-                  })
-                : workoutAutofillMode === 'smart_progression' &&
-                    repBasedTrackingMethod(trackingMethodId)
-                  ? buildWorkoutPrefillPlan({
-                      previousSets: previousSets
-                        .filter(
-                          (set) =>
-                            set.completed && set.metricValues.failed !== true,
-                        )
-                        .flatMap((set) => {
-                          const reps = set.metricValues.reps
-                          if (
-                            typeof reps !== 'number' ||
-                            !Number.isFinite(reps) ||
-                            reps <= 0
-                          ) {
-                            return []
-                          }
-                          const metricKey = loadMetricKey(trackingMethodId)
-                          const load = metricKey
-                            ? set.metricValues[metricKey]
-                            : null
-                          if (
-                            metricKey &&
-                            (typeof load !== 'number' || !Number.isFinite(load))
-                          ) {
-                            return []
-                          }
-                          return [
-                            {
-                              id: set.id,
-                              setNumber: set.setNumber,
-                              load: typeof load === 'number' ? load : null,
-                              reps,
-                              rir: sessionRirEnabled ? set.rir : null,
-                            },
-                          ]
-                        }),
-                      targetSetCount: sourceForWorkout.targetSetCount,
-                      targetRepsMin: sourceForWorkout.targetRepsMin,
-                      targetRepsMax: sourceForWorkout.targetRepsMax,
-                      targetRir: rirTrackingEnabled
-                        ? sourceExercise.targetRir
-                        : null,
-                      trackingMethodId,
-                      sameProgramDay: previousSetsAreFromSameDay,
-                      repClimbPerSession: await exerciseRepClimbPerSession(
-                        database,
-                        settings?.smartProgressionBaselineLevel,
-                        sourceExercise.exerciseId,
-                      ),
-                    })
-                  : null
+const prefillSet=await planPrefill(workout,workoutExercise,sourceForWorkout,now)
 
             for (
               let setNumber = 1;
@@ -677,60 +738,14 @@ export function createWorkoutRepository(
                 sourceForWorkout,
                 sourceForWorkout.exerciseSnapshot.trackingMethodId,
               )
-              const plannedSet = performancePrefill?.sets[setNumber - 1]
-              const metricKey = loadMetricKey(trackingMethodId)
-              const prefill = plannedSet
-                ? {
-                    suggestedLoad: plannedSet.load,
-                    sourceSetId: plannedSet.sourceSetId,
-                    sourceSetNumber: plannedSet.sourceSetNumber,
-                    metricValues: {
-                      ...(metricKey && plannedSet.load !== null
-                        ? { [metricKey]: plannedSet.load }
-                        : {}),
-                      reps: plannedSet.reps,
-                    },
-                  }
-                : workoutAutofillMode === 'history_copy' ||
-                    !repBasedTrackingMethod(trackingMethodId)
-                  ? preloggedMetricValuesForSet({ previousSets, setNumber })
-                  : null
+
               const set: WorkoutSet = {
                 id: createId(),
                 workoutId: workout.id,
                 workoutExerciseId: workoutExercise.id,
                 setNumber,
                 targetSnapshot: originalTarget,
-                targetRecommendation:
-                  prefill?.suggestedLoad !== null &&
-                  prefill?.suggestedLoad !== undefined &&
-                  originalTarget
-                    ? {
-                        version: 1,
-                        originalTarget,
-                        suggestedTarget: {
-                          ...originalTarget,
-                          targetWeight: prefill.suggestedLoad,
-                        },
-                        userEditedTarget: null,
-                        reason: performancePrefill?.loadProgressed
-                          ? 'above_range_increase_difficulty'
-                          : 'within_range_hold',
-                        explanation: `${performancePrefill?.loadProgressed ? 'Progressed' : 'Estimated'} from your most recent ${sameDayPreviousSets.length ? 'same-day ' : ''}completed ${sourceForWorkout.exerciseSnapshot.exerciseName} set sequence.`,
-                        sourceSetId: prefill.sourceSetId,
-                        generatedAt: now,
-                      }
-                    : null,
-                metricValues:
-                  prefill?.metricValues ?? initialMetricValuesForSet(),
-                metricValueSources: prefill
-                  ? Object.fromEntries(
-                      Object.keys(prefill.metricValues).map((key) => [
-                        key,
-                        'auto',
-                      ]),
-                    )
-                  : {},
+...prefillSet(setNumber),
                 // Current prescribed RIR is the estimate target. Historical RIR
                 // informs load/repetition capacity but is not copied as though
                 // it were the current workout's observed result.
@@ -944,7 +959,7 @@ export function createWorkoutRepository(
       if (machineLabel.length > 60) throw new Error('Use up to 60 characters.')
       await database.transaction(
         'rw',
-        [database.workoutExercises, database.userSettings, database.exercises],
+        [database.workoutExercises, database.userSettings, database.exercises,database.workouts,database.workoutSets,database.activeCycleWorkoutExercises,database.workoutHistoryEntries,database.workoutHistoryExercises,database.workoutHistorySets,database.exerciseProgressionStates],
         async () => {
           const exercise = await database.workoutExercises.get(id)
           if (!exercise) throw new Error('Exercise is no longer active.')
@@ -963,6 +978,28 @@ export function createWorkoutRepository(
               updatedAt,
             })
           }
+          const workout=await database.workouts.get(exercise.workoutId)
+if(workout && !workout.periodizedSession){
+const next={...exercise,machineLabel:machineLabel||undefined}
+const sets=await database.workoutSets.where({workoutExerciseId:id}).sortBy('setNumber')
+const prescription=exercise.sourcePrescribedExerciseId?await database.activeCycleWorkoutExercises.get(exercise.sourcePrescribedExerciseId):undefined
+const prefill=prescription?await planPrefill(workout,next,prescription,workout.startedAt):undefined
+const previous=!prefill&&next.exerciseId?await getPreviousCompletedExerciseSets({database,exerciseId:next.exerciseId,exerciseName:next.exerciseSnapshot.exerciseName,trackingMethodId:next.exerciseSnapshot.trackingMethodId,machineLabel,beforeStartedAt:workout.startedAt,excludeDeload:true}):[]
+for(const set of sets){
+if(set.completed||set.plannedSet||set.targetRecommendation?.userEditedTarget)continue
+const suggested=prefill?.(set.setNumber)
+const metricValues:WorkoutSet['metricValues']={...(suggested?.metricValues??preloggedMetricValuesForSet({previousSets:previous,setNumber:set.setNumber})?.metricValues)}
+const metricValueSources:NonNullable<WorkoutSet['metricValueSources']>={}
+for(const key of Object.keys(metricValues))metricValueSources[key]='auto'
+for(const [key,value] of Object.entries(set.metricValues)){
+if(set.metricValueSources?.[key]==='manual'||(set.metricValueSources?.[key]===undefined&&value!=null)){
+metricValues[key]=value
+metricValueSources[key]='manual'
+}
+}
+await database.workoutSets.update(set.id,{metricValues,metricValueSources,targetRecommendation:suggested?.targetRecommendation??null,updatedAt})
+}
+}
           await database.workoutExercises.update(id, {
             machineLabel: makeDefault ? undefined : machineLabel || undefined,
             updatedAt,
@@ -1453,7 +1490,7 @@ export function createWorkoutRepository(
             }
           } else if (exercise.exerciseId) {
             const trackingMethodId = exercise.exerciseSnapshot.trackingMethodId
-            const previousSets = await getPreviousCompletedExerciseSets({
+            const previousSets = await getPreviousCompletedExerciseSets({machineLabel:exercise.machineLabel,
               database,
               exerciseId: exercise.exerciseId,
               exerciseName: exercise.exerciseSnapshot.exerciseName,
@@ -1769,6 +1806,7 @@ export function createWorkoutRepository(
           database.workoutHistoryEntries,
           database.workoutHistoryExercises,
           database.workoutHistorySets,
+ database.userSettings,
         ],
         async () => {
           const current = await database.workoutExercises.get(
@@ -2218,7 +2256,7 @@ export function createWorkoutRepository(
               ...(await detectProgressionRecommendationChanges(
                 database,
                 history,
-                exercises,
+                historyExercises,
                 sets,
                 sourceExercises,
                 baseline,
@@ -2649,7 +2687,8 @@ export function createWorkoutRepository(
     },
 
     async getWorkoutHistoryStructure(workoutId: string) {
-      return loadWorkoutHistoryStructure(database, workoutId)
+      const structure=await loadWorkoutHistoryStructure(database, workoutId)
+return {...structure,exercises:await resolveMachineLabels(structure.exercises)}
     },
 
     getActiveWorkout() {
@@ -2894,7 +2933,7 @@ async function detectProgressionRecommendationChanges(
       let score = baselineScore
       if (usesLevels) {
         const state = await database.exerciseProgressionStates.get(
-          exercise.exerciseId,
+          progressionKey(exercise.exerciseId,exercise.machineLabel),
         )
         score = state?.score ?? baselineScore
       }
@@ -2948,7 +2987,7 @@ async function detectProgressionRecommendationChanges(
               recommendationSummary: recommendation.summary,
             }
       return {
-        exerciseId: exercise.exerciseId,
+        exerciseId: progressionKey(exercise.exerciseId,exercise.machineLabel),
         action: recommendation.action,
         draft,
       }
@@ -3036,9 +3075,10 @@ async function findPreviousComparablePerformances(
   const historyExercises = await database.workoutHistoryExercises
     .where({ exerciseId })
     .toArray()
-  const comparable = historyExercises.filter(
+  const settings=await database.userSettings.get('settings')
+const comparable = historyExercises.filter(
     (exercise) =>
-      exercise.workoutId !== current.workout.id &&
+      exercise.workoutId !== current.workout.id && normalizeMachine(exercise.machineLabel||defaultMachine(current.exercise,settings))===normalizeMachine(current.exercise.machineLabel) &&
       exercise.exerciseSnapshot.trackingMethodId ===
         current.exercise.exerciseSnapshot.trackingMethodId,
   )
@@ -3230,7 +3270,7 @@ async function createInitialLiveExerciseSet({
   const settings = await database.userSettings.get('settings')
   const trackingMethodId = workoutExercise.exerciseSnapshot.trackingMethodId
   const previousSets = workoutExercise.exerciseId
-    ? await getPreviousCompletedExerciseSets({
+    ? await getPreviousCompletedExerciseSets({machineLabel:workoutExercise.machineLabel,
         database,
         exerciseId: workoutExercise.exerciseId,
         exerciseName: workoutExercise.exerciseSnapshot.exerciseName,
@@ -3280,7 +3320,7 @@ async function createLiveExerciseSetsFromHistory({
   workoutExercise: WorkoutExercise
 }) {
   const previousSets = workoutExercise.exerciseId
-    ? await getPreviousCompletedExerciseSets({
+    ? await getPreviousCompletedExerciseSets({machineLabel:workoutExercise.machineLabel,
         database,
         exerciseId: workoutExercise.exerciseId,
         exerciseName: workoutExercise.exerciseSnapshot.exerciseName,
@@ -3339,7 +3379,7 @@ function mapSetsByExercise(exercises: WorkoutExercise[], sets: WorkoutSet[]) {
   )
 }
 
-async function getPreviousCompletedExerciseSets({
+async function getPreviousCompletedExerciseSets({machineLabel,
   database,
   exerciseId,
   exerciseName,
@@ -3352,6 +3392,7 @@ async function getPreviousCompletedExerciseSets({
   database: TrainingLogDatabase
   exerciseId: string
   exerciseName: string
+  machineLabel?:string
   trackingMethodId: TrackingMethodId
   beforeStartedAt: string
   sourceDayId?: string | null
@@ -3365,7 +3406,7 @@ async function getPreviousCompletedExerciseSets({
       exerciseId,
       exerciseName,
       trackingMethodId,
-      beforeStartedAt: searchBefore,
+      machineLabel,beforeStartedAt: searchBefore,
       sourceDayId,
       excludeDeload,
     })
@@ -3424,7 +3465,7 @@ function usableHistoricalSet(
   )
 }
 
-async function getPreviousCompletedExercise({
+async function getPreviousCompletedExercise({machineLabel,
   database,
   exerciseId,
   exerciseName,
@@ -3436,6 +3477,7 @@ async function getPreviousCompletedExercise({
   database: TrainingLogDatabase
   exerciseId: string
   exerciseName: string
+  machineLabel?:string
   trackingMethodId: TrackingMethodId
   beforeStartedAt: string
   sourceDayId?: string | null
@@ -3451,11 +3493,13 @@ async function getPreviousCompletedExercise({
           exercise.exerciseSnapshot.exerciseName === exerciseName,
       )
     : []
-  const candidates = await Promise.all(
+  const settings=await database.userSettings.get('settings')
+const fallback=settings?.machineDefaults?.[JSON.stringify([trackingMethodId,exerciseId,null])]
+const candidates = await Promise.all(
     [...exactIdMatches, ...legacySnapshotMatches]
       .filter(
         (exercise) =>
-          exercise.exerciseSnapshot.trackingMethodId === trackingMethodId,
+          exercise.exerciseSnapshot.trackingMethodId === trackingMethodId && normalizeMachine(exercise.machineLabel||fallback)===normalizeMachine(machineLabel||fallback),
       )
       .map(async (exercise) => ({
         exercise,
