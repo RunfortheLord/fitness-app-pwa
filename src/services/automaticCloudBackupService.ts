@@ -3,6 +3,7 @@ import Dexie, { type ObservabilitySet } from 'dexie'
 import { DATABASE_NAME } from '@db/database'
 import { appMetadataRepository } from '@repositories/appMetadataRepository'
 import { cloudSyncService } from '@services/cloudSyncService'
+import { CloudConflictError } from './cloudConflictError'
 
 const DEFAULT_BACKUP_INTERVAL_MS = 15 * 60 * 1_000
 const DEFAULT_RETRY_DELAY_MS = 5 * 60 * 1_000
@@ -178,6 +179,13 @@ export function createAutomaticCloudBackupService({
         callbacks.onSuccess?.()
       }
     } catch (caught) {
+      if (active && caught instanceof CloudConflictError) {
+        automaticBackupAllowed = false
+        backupBlocked = true
+        backupQueued = true
+        callbacks.onBlocked?.()
+        return
+      }
       if (active) {
         firstFailureAt ??= Date.now()
         backupQueued = true

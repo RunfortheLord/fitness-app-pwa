@@ -1,3 +1,4 @@
+import { CloudConflictError } from './cloudConflictError'
 import { db, DATABASE_SCHEMA_VERSION } from '@db/database'
 import {
   backupService,
@@ -9,6 +10,7 @@ import { getSupabaseClient } from '@services/supabaseClient'
 import { appMetadataRepository } from '@repositories/appMetadataRepository'
 
 export type CloudBackupInfo = {
+  versions?: string[]
   databaseSchemaVersion: number
   exportedAt: string
   recordCount: number
@@ -41,8 +43,31 @@ export class CloudBackupTooLargeError extends Error {
   }
 }
 
+type Version = { exportedAt: string; snapshot: Record<string, unknown> }
+
+function versionsOf(value: unknown): Version[] {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('previousVersions' in value) ||
+    !Array.isArray(value.previousVersions)
+  )
+    return []
+  return value.previousVersions.slice(0, 3).flatMap((snapshot: unknown) => {
+    if (
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      !('exportedAt' in snapshot) ||
+      typeof snapshot.exportedAt !== 'string' ||
+      !Number.isFinite(Date.parse(snapshot.exportedAt))
+    )
+      return []
+    return [{ exportedAt: snapshot.exportedAt, snapshot: { ...snapshot } }]
+  })
+}
+
 export const cloudSyncService = {
-  async backupToCloud(): Promise<CloudBackupInfo> {
+  async backupToCloud(expected?: string | null): Promise<CloudBackupInfo> {
     const session = await requireOnlineSession()
     const exportResult = await backupService.createCloudBackup()
     const row: BackupRow & { user_id: string } = {
@@ -58,24 +83,77 @@ export const cloudSyncService = {
       throw new CloudBackupTooLargeError(serializedBytes)
     }
 
-    const { error } = await getSupabaseClient()
-      .from('backups')
-      .upsert(row, { onConflict: 'user_id' })
-
-    if (error) {
-      throw new Error(error.message || 'Cloud backup could not be saved.')
-    }
-
-    return infoFromBackup(
-      exportResult.restorableBackup,
-      exportResult.backup.exportedAt,
+    const current = await fetchBackupRow(session.user.id, {
+      allowMissing: true,
+    })
+    if (expected !== undefined && (current?.updated_at ?? null) !== expected)
+      throw new CloudConflictError()
+    if (
+      expected === undefined &&
+      current &&
+      !(await recognizes(current.updated_at))
     )
+      throw new CloudConflictError()
+    const versions: Record<string, unknown>[] = []
+    if (current && current.snapshot && typeof current.snapshot === 'object') {
+      const previous: Record<string, unknown> = { ...current.snapshot }
+      delete previous.previousVersions
+      for (const snapshot of [
+        previous,
+        ...versionsOf(current.snapshot).map((v) => v.snapshot),
+      ]) {
+        if (versions.length >= 3) break
+        if (
+          typeof snapshot.exportedAt !== 'string' ||
+          !Number.isFinite(Date.parse(snapshot.exportedAt))
+        )
+          continue
+        const candidate = {
+          ...exportResult.backup,
+          previousVersions: [...versions, snapshot],
+        }
+        if (
+          new TextEncoder().encode(
+            JSON.stringify({ ...row, snapshot: candidate }),
+          ).byteLength > MAX_CLOUD_BACKUP_BYTES
+        )
+          break
+        versions.push(snapshot)
+        row.snapshot = candidate
+      }
+    }
+    const table = getSupabaseClient().from('backups')
+    const { data, error } = current
+      ? await table
+          .update(row)
+          .eq('user_id', session.user.id)
+          .eq('updated_at', current.updated_at)
+          .select('updated_at')
+          .maybeSingle()
+      : await table.insert(row).select('updated_at').maybeSingle()
+    if (error?.code === '23505') throw new CloudConflictError()
+    if (error)
+      throw new Error(error.message || 'Cloud backup could not be saved.')
+    if (!data) throw new CloudConflictError()
+    return {
+      ...infoFromBackup(exportResult.restorableBackup, data.updated_at),
+      versions: versionsOf(row.snapshot).map((v) => v.exportedAt),
+    }
   },
 
-  async restoreFromCloud(): Promise<CloudBackupInfo> {
+  async restoreFromCloud(
+    version?: string,
+    expected?: string,
+  ): Promise<CloudBackupInfo> {
     const session = await requireOnlineSession()
     const row = await fetchBackupRow(session.user.id)
-    const validation = validateCloudSnapshot(row.snapshot, 'cloud backup')
+    if (expected && row.updated_at !== expected) throw new CloudConflictError()
+    const snapshot = version
+      ? versionsOf(row.snapshot).find((v) => v.exportedAt === version)?.snapshot
+      : row.snapshot
+    if (!snapshot)
+      throw new Error('This version is no longer available. Reload Settings.')
+    const validation = validateCloudSnapshot(snapshot, 'cloud backup')
     if (!validation.ok) {
       throw new Error(
         'Cloud backup validation failed. Local data was unchanged.',
@@ -98,7 +176,10 @@ export const cloudSyncService = {
       throw new Error('Cloud backup validation failed.')
     }
 
-    return infoFromBackup(validation.backup, row.updated_at)
+    return {
+      ...infoFromBackup(validation.backup, row.updated_at),
+      versions: versionsOf(row.snapshot).map((v) => v.exportedAt),
+    }
   },
 
   async deleteCloudData(): Promise<void> {
@@ -124,16 +205,20 @@ export const cloudSyncService = {
       return true
     }
 
-    const localBackupHistory = await db.backupMetadata.toArray()
-    // Postgres can return +00:00 and omit zero fractional seconds, whereas
-    // local exports use toISOString(). Compare instants, not serialized text.
-    const cloudBackupAt = Date.parse(cloudBackup.updated_at)
-    return localBackupHistory.some(
-      (entry) =>
-        entry.exportedAt !== null &&
-        Date.parse(entry.exportedAt) === cloudBackupAt,
-    )
+    return recognizes(cloudBackup.updated_at)
   },
+}
+
+async function recognizes(timestamp: string) {
+  const localBackupHistory = await db.backupMetadata.toArray()
+  // Postgres can return +00:00 and omit zero fractional seconds, whereas
+  // local exports use toISOString(). Compare instants, not serialized text.
+  const cloudBackupAt = Date.parse(timestamp)
+  return localBackupHistory.some(
+    (entry) =>
+      entry.exportedAt !== null &&
+      Date.parse(entry.exportedAt) === cloudBackupAt,
+  )
 }
 
 async function fetchBackupMetadataRow(userId: string) {
