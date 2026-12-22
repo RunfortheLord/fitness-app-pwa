@@ -27,6 +27,18 @@ import type { JsonBackup } from './backupService'
 describe('backupService', () => {
   let database: TrainingLogDatabase
 
+  it('retains one pre-restore snapshot until cleared', async () => {
+    const service = createBackupService(database)
+    const original = await service.createJsonBackup()
+    const food = await seedFood(database)
+    await service.restoreReplace(original.backup)
+    const point = await service.previewRecoveryPoint()
+    expect(
+      point?.ok && point.backup.data.foods.some((row) => row.id === food.id),
+    ).toBe(true)
+    await service.clearAllData()
+    expect(await service.previewRecoveryPoint()).toBeNull()
+  })
   beforeEach(async () => {
     database = createTestDatabase()
     await database.open()
