@@ -93,7 +93,7 @@ export const BACKUP_TABLE_NAMES = [
 type DataTableName = (typeof BACKUP_TABLE_NAMES)[number]
 
 export type BackupData = {
-  exerciseProgressionStates?: ExerciseProgressionState[]
+  exerciseProgressionStates: ExerciseProgressionState[]
   userSettings: UserSettings[]
   nutritionTargets: NutritionTarget[]
   foods: Food[]
@@ -1855,7 +1855,10 @@ function invalidPreview(
 
 function emptyBackupData(): BackupData {
   return Object.fromEntries(
-    BACKUP_TABLE_NAMES.map((tableName) => [tableName, []]),
+    [...BACKUP_TABLE_NAMES, 'exerciseProgressionStates'].map((tableName) => [
+      tableName,
+      [],
+    ]),
   ) as unknown as BackupData
 }
 

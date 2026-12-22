@@ -958,14 +958,8 @@ function StrengthGraphsView({
   useEffect(() => {
     let isCurrent = true
     void workoutRepository
-      .listRecentCompletedWorkouts(Infinity)
-      .then(async (workouts) => {
-        const structures = await Promise.all(
-          workouts.map((workout) =>
-            workoutRepository.getWorkoutHistoryStructure(workout.id),
-          ),
-        )
-        const settings = await settingsRepository.getSettings()
+      .strengthHistory()
+      .then(({ structures, settings }) => {
         if (!isCurrent) return
         const nextPoints = createStrengthGraphPoints(structures, settings)
         const options = strengthParents(nextPoints, 'estimated_1rm')

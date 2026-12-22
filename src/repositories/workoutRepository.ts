@@ -2773,6 +2773,43 @@ export function createWorkoutRepository(
       )
     },
 
+    async strengthHistory() {
+      return database.transaction(
+        'r',
+        [
+          database.userSettings,
+          database.exercises,
+          database.workoutHistoryEntries,
+          database.workoutHistoryExercises,
+          database.workoutHistorySets,
+        ],
+        async () => {
+          const [workouts, rows, sets, settings] = await Promise.all([
+            database.workoutHistoryEntries.toArray(),
+            database.workoutHistoryExercises.toArray(),
+            database.workoutHistorySets.toArray(),
+            database.userSettings.get('settings'),
+          ])
+          const exercises = groupHistoryRows(
+            await resolveMachineLabels(rows),
+            (row) => row.workoutId,
+          )
+          const setsByExercise = Object.fromEntries(
+            groupHistoryRows(
+              sets.sort((a, b) => a.setNumber - b.setNumber),
+              (set) => set.workoutExerciseId,
+            ),
+          )
+          const structures = workouts.map((workout) => ({
+            workout,
+            exercises: exercises.get(workout.id) ?? [],
+            setsByExercise,
+          }))
+          return { structures, settings }
+        },
+      )
+    },
+
     async getWorkoutHistoryStructure(workoutId: string) {
       const structure = await loadWorkoutHistoryStructure(database, workoutId)
       return {

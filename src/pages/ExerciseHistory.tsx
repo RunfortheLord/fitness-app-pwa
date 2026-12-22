@@ -89,16 +89,18 @@ function HistoryContent({ exercise, onSave }: Props) {
     }
   }, [exercise])
   const labels = [
-    ...new Set(
-      [
-        label,
-        fallback,
-        ...(data?.sessions ?? []).flatMap((session) =>
-          session.entries.map((row) => row.exercise.machineLabel ?? ''),
-        ),
-      ].filter(Boolean),
+    label,
+    fallback,
+    ...(data?.sessions ?? []).flatMap((session) =>
+      session.entries.map((row) => row.exercise.machineLabel ?? ''),
     ),
-  ]
+  ].filter(
+    (name, index, names) =>
+      name &&
+      names.findIndex(
+        (other) => normalizeMachine(other) === normalizeMachine(name),
+      ) === index,
+  )
   const clean = draft.trim().replace(/\s+/g, ' ')
   const selected =
     labels.find((name) => name.toLowerCase() === clean.toLowerCase()) ?? clean
