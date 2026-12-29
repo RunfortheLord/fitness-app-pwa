@@ -1,3 +1,4 @@
+import { ActivityOverview } from './ActivityOverview'
 import { Dumbbell, History, LineChart, Scale } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -357,9 +358,19 @@ export function HomePage() {
             />
             <div className="home-nutrition-summary">
               <MetricCard
-                label="Calories remaining"
+                label={
+                  !calorieTarget && caloriesConsumed > 0
+                    ? 'Calories logged'
+                    : calorieTarget > 0 && caloriesRemaining < 0
+                      ? 'Calories over target'
+                      : 'Calories remaining'
+                }
                 onClick={() => void navigate('/nutrition?tab=day')}
-                value={`${caloriesRemaining}`}
+                value={
+                  calorieTarget > 0
+                    ? String(Math.abs(caloriesRemaining))
+                    : String(caloriesConsumed)
+                }
                 detail={
                   calorieTarget > 0
                     ? `${calorieTarget} kcal target`
@@ -371,24 +382,33 @@ export function HomePage() {
                 className="card home-macro-summary-card"
               >
                 <dl>
-                  <div>
-                    <dt>{t('Protein')}</dt>
-                    <dd>
-                      {proteinConsumed} / {proteinTarget} g
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Carbs')}</dt>
-                    <dd>
-                      {carbsConsumed} / {carbsTarget} g
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Fat')}</dt>
-                    <dd>
-                      {fatConsumed} / {fatTarget} g
-                    </dd>
-                  </div>
+                  {(
+                    [
+                      ['Protein', proteinConsumed, proteinTarget],
+                      ['Carbs', carbsConsumed, carbsTarget],
+                      ['Fat', fatConsumed, fatTarget],
+                    ] as const
+                  ).map(([label, consumed, target]) => (
+                    <div key={label}>
+                      <dt>{t(label)}</dt>
+                      <dd>
+                        {consumed} / {target} g
+                        {target > 0 ? (
+                          <span className="macro-meter" aria-hidden="true">
+                            <i
+                              style={{
+                                width:
+                                  Math.min(
+                                    100,
+                                    Math.max(0, (consumed / target) * 100),
+                                  ) + '%',
+                              }}
+                            />
+                          </span>
+                        ) : null}
+                      </dd>
+                    </div>
+                  ))}
                 </dl>
               </section>
             </div>
@@ -416,14 +436,12 @@ export function HomePage() {
               </StatusMessage>
             ) : null}
             <div className="button-row home-calorie-actions">
-              {caloriesConsumed === 0 ? (
-                <SecondaryButton
-                  type="button"
-                  onClick={() => void navigate('/nutrition?logFood=1')}
-                >
-                  Log food
-                </SecondaryButton>
-              ) : null}
+              <SecondaryButton
+                type="button"
+                onClick={() => void navigate('/nutrition?logFood=1')}
+              >
+                Log food
+              </SecondaryButton>
               <SecondaryButton
                 type="button"
                 onClick={() =>
@@ -437,6 +455,11 @@ export function HomePage() {
             </div>
           </Card>
 
+          <ActivityOverview
+            key={selectedDate + '-' + dashboardRevision}
+            end={selectedDate}
+            history={dashboard.calorieHistory}
+          />
           {dashboard.metadata ? (
             <div className="visually-hidden">
               Local database schema {dashboard.metadata.databaseSchemaVersion};

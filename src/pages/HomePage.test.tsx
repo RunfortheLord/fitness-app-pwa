@@ -1,3 +1,4 @@
+import { createRunRepository } from '@repositories/runRepository'
 import {
   cleanup,
   fireEvent,
@@ -101,6 +102,25 @@ describe('HomePage', () => {
     ).toBeInTheDocument()
   })
 
+  it('counts only the latest seven days in the recap and marks the full four weeks', async () => {
+    const today = formatLocalDate(new Date())
+    for (const offset of [-28, -27, -7, -6, 0]) {
+      await createRunRepository(db).logManualRun({
+        localDate: addLocalDays(today, offset),
+        distanceMeters: 1609.344,
+        elapsedSeconds: 600,
+        trackingMode: 'manual',
+      })
+    }
+    renderHome()
+    const grid = await screen.findByRole('list', { name: 'Activity by day' })
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(28)
+    expect(
+      within(grid).getAllByRole('listitem', { name: /1 Runs/ }),
+    ).toHaveLength(4)
+    expect(screen.getByText('2.00 mi')).toBeInTheDocument()
+    expect(screen.getByText('20:00')).toBeInTheDocument()
+  })
   it('renders empty dashboard cards from local services', async () => {
     renderHome()
 
