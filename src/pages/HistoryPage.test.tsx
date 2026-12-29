@@ -29,6 +29,24 @@ afterEach(async () => {
 })
 
 describe('HistoryPage', () => {
+  it('switches graph categories and compares distance, elapsed time and moving pace', async () => {
+    const user = userEvent.setup()
+    await createRunRepository(db).logManualRun({
+      localDate: '2026-06-18',
+      distanceMeters: 1609.344,
+      elapsedSeconds: 600,
+      trackingMode: 'manual',
+    })
+    renderHistory('/history?view=graphs')
+    await user.click(await screen.findByRole('button', { name: 'Running' }))
+    expect(await screen.findByText('1.00 mi')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Duration' }))
+    expect(screen.getByText('10:00')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pace' }))
+    expect(screen.getByText('10:00/mi')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Body Weight' }))
+    expect(await screen.findByText('No bodyweight data')).toBeInTheDocument()
+  })
   it('shows a clear empty state', async () => {
     renderHistory()
 
@@ -604,6 +622,11 @@ describe('HistoryPage', () => {
       screen.queryByRole('heading', { name: 'History' }),
     ).not.toBeInTheDocument()
 
+    await user.click(screen.getByRole('button', { name: 'Runs' }))
+    expect(
+      screen.queryByRole('button', { name: /Upper/ }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'All' }))
     await user.click(run)
     expect(await screen.findByText('Run detail')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))

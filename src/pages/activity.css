@@ -1,0 +1,115 @@
+.macro-meter,
+.run-bars li div {
+  display: block;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--color-border);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.macro-meter i,
+.run-bars i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: inherit;
+}
+.home-macro-summary-card dl > div:nth-child(2) i {
+  background: #50d5bc;
+}
+.home-macro-summary-card dl > div:nth-child(3) i {
+  background: #ffb466;
+}
+.activity-recap dl,
+.activity-days,
+.graph-tabs .segmented-control {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.activity-recap dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 14px;
+}
+.activity-recap dt,
+.activity-recap small,
+.activity-key {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.activity-recap dd {
+  margin: 4px 0 0;
+  font-size: clamp(14px, 4vw, 18px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.activity-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 10px;
+}
+.activity-key strong {
+  margin-right: auto;
+  color: var(--color-text);
+}
+.activity-key span:before {
+  content: '';
+  display: inline-block;
+  margin-right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--day-color);
+}
+.activity-days {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.activity-recap [data-kind='lift'] {
+  --day-color: #b6a7ff;
+}
+.activity-recap [data-kind='run'] {
+  --day-color: #50d5bc;
+}
+.activity-recap [data-kind='both'] {
+  --day-color: #ffbd79;
+}
+.activity-days span {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--day-color, var(--color-input));
+  color: var(--color-bg);
+  font-weight: 700;
+  font-size: 12px;
+  height: 26px;
+}
+.activity-days span[data-kind='none'] {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.run-bars {
+  padding: 0;
+  list-style: none;
+}
+.run-bars li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  margin-top: 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.run-bars li div {
+  grid-column: 1/-1;
+  height: 8px;
+}
+.graph-tabs .segmented-control button,
+.activity-filter .segmented-control button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
