@@ -625,13 +625,16 @@ export function HistoryPage() {
                     >
                       <span className="history-item-main">
                         <strong>{group.name}</strong>
+                      </span>
+                      <small>
                         <span>
                           {group.workouts.length}{' '}
                           {group.workouts.length === 1 ? 'workout' : 'workouts'}
                         </span>
-                      </span>
-                      <small>
-                        Latest {formatHistoryDate(group.workouts[0].localDate)}
+                        <span>
+                          Latest{' '}
+                          {formatHistoryDate(group.workouts[0].localDate)}
+                        </span>
                       </small>
                     </button>
                   ))

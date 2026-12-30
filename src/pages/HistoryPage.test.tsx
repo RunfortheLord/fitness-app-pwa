@@ -585,9 +585,13 @@ describe('HistoryPage', () => {
     ).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'All programs' }))
-    await user.click(
-      screen.getByRole('button', { name: 'View Second Program history' }),
-    )
+    const program = screen.getByRole('button', {
+      name: 'View Second Program history',
+    })
+    expect(within(program).getByText('Second Program')).toBeVisible()
+    expect(within(program).getByText('1 workout')).toBeVisible()
+    expect(within(program).getByText(/^Latest .+/)).toBeVisible()
+    await user.click(program)
     expect(
       await screen.findByRole('button', { name: /Pull/ }),
     ).toBeInTheDocument()
