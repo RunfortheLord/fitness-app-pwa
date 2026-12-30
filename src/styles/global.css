@@ -5118,6 +5118,53 @@ body.keyboard-input-open .bottom-nav {
   color: var(--color-muted);
 }
 
+.settings-search-field {
+  position: relative;
+  display: block;
+}
+
+.settings-search-field svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--color-accent);
+  pointer-events: none;
+}
+
+.settings-find input::placeholder {
+  color: var(--color-text);
+  opacity: 0.85;
+}
+
+.settings-find input {
+  padding-left: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 16px;
+  width: 100%;
+  min-height: 44px;
+}
+.settings-find .card {
+  margin-top: 8px;
+}
+.settings-find button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+.settings-anchor:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
 .history-layout,
 .history-list,
 .history-exercise-list,
@@ -5190,7 +5237,7 @@ body.keyboard-input-open .bottom-nav {
 
 .history-list button {
   display: grid;
-  grid-template-columns: minmax(116px, auto) minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
   align-items: center;
   min-height: 52px;
@@ -5212,24 +5259,26 @@ body.keyboard-input-open .bottom-nav {
 }
 
 .history-program-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
 }
 
 .history-program-heading h3 {
   margin: 0;
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.history-program-card {
-  grid-template-columns: minmax(0, 1fr) auto;
+.history-list .history-program-card {
+  gap: var(--space-2);
 }
 
 .history-program-card > small {
-  color: var(--color-muted);
-  text-align: right;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px var(--space-3);
 }
 
 .history-item-card {
@@ -5243,6 +5292,7 @@ body.keyboard-input-open .bottom-nav {
 
 .history-item-main {
   display: grid;
+  overflow-wrap: anywhere;
   gap: 2px;
   min-width: 0;
 }
@@ -5293,7 +5343,7 @@ body.keyboard-input-open .bottom-nav {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
-.history-list button span {
+.history-list .history-run-card span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
