@@ -542,6 +542,55 @@ describe('HistoryPage', () => {
     })
   })
 
+  it('searches across programs, dates and runs without changing the saved group', async () => {
+    const user = userEvent.setup()
+    const program = await seedProgram(db)
+    const active = await createProgramRepository(db).activateTemplate(
+      program.template.id,
+    )
+    await completeSeedWorkout(
+      createWorkoutRepository(db),
+      active.cycle.id,
+      active.days[0].id,
+    )
+    await createRunRepository(db).logManualRun(
+      {
+        localDate: '2026-06-18',
+        distanceMeters: 5000,
+        elapsedSeconds: 1500,
+        trackingMode: 'manual',
+      },
+      new Date('2026-06-18T18:00:00.000Z'),
+    )
+    renderHistory('/history?source=home')
+    const search = await screen.findByRole('searchbox', {
+      name: 'Search history',
+    })
+    await user.type(search, 'MANUAL jun 18')
+    expect(screen.getByText('1 match')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Upper/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Jun 18, 2026 Run/ }))
+    await screen.findByText('Run detail')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('searchbox')).toHaveValue('MANUAL jun 18')
+    await user.click(screen.getByRole('button', { name: 'By program' }))
+    expect(screen.getByText('No matches in this view')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    const field = screen.getByRole('searchbox')
+    await user.type(field, program.template.name + ' upper')
+    await user.click(
+      screen.getByRole('button', {
+        name: 'View ' + program.template.name + ' history',
+      }),
+    )
+    expect(screen.getByRole('button', { name: /Upper/ })).toBeVisible()
+    await user.type(field, ' missing')
+    expect(screen.getByText('No matches in this view')).toBeVisible()
+    await user.clear(field)
+    expect(screen.getByRole('button', { name: /Upper/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'All programs' })).toBeVisible()
+  })
+
   it('organizes history by program and remembers the selected program', async () => {
     const user = userEvent.setup()
     const workouts = createWorkoutRepository(db)

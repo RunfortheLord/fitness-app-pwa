@@ -143,6 +143,7 @@ export function HistoryPage() {
     () => getCachedHistoryPageData() ?? { status: 'loading' },
   )
   const [revision, setRevision] = useState(0)
+  const [historyQuery, setHistoryQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedHistory, setSelectedHistory] = useState<HistorySelection>(null)
@@ -303,6 +304,7 @@ export function HistoryPage() {
     sortMode: HistorySortMode,
     programId: string | null,
   ) {
+    setSelectedHistory(null)
     setHistorySortMode(sortMode)
     setHistoryProgramId(programId)
     void settingsRepository.saveHistoryPreference({ sortMode, programId })
@@ -493,11 +495,41 @@ export function HistoryPage() {
     state.runs.length > 0 &&
     state.workouts.length > 0 &&
     !selectionMode
-  const programGroups = groupWorkoutHistoryByProgram(state.workouts)
+  const groups = groupWorkoutHistoryByProgram(state.workouts)
   const selectedProgram =
-    historySortMode === 'program' && historyProgramId
-      ? (programGroups.find((group) => group.id === historyProgramId) ?? null)
-      : null
+    historySortMode === 'program'
+      ? groups.find((group) => group.id === historyProgramId)
+      : undefined
+  const showPrograms = historySortMode === 'program' && !selectedProgram
+  const query = historyQuery.trim().toLowerCase().replaceAll(',', '')
+  const words = query.split(/\s+/)
+  function matches(name: string, date: string) {
+    if (!query) return true
+    const label = [name, date, formatHistoryDate(date)]
+      .join(' ')
+      .toLowerCase()
+      .replaceAll(',', '')
+    return words.every((word) => label.includes(word))
+  }
+  const workouts =
+    showFilters && filter === 'runs'
+      ? []
+      : !query
+        ? (selectedProgram?.workouts ?? state.workouts)
+        : (selectedProgram ? [selectedProgram] : groups).flatMap((group) =>
+            group.workouts.filter((workout) =>
+              matches(group.name + ' ' + workout.name, workout.localDate),
+            ),
+          )
+  const programGroups =
+    showPrograms && query ? groupWorkoutHistoryByProgram(workouts) : groups
+  const runs =
+    historySortMode === 'program' || (showFilters && filter === 'workouts')
+      ? []
+      : query
+        ? state.runs.filter((run) => matches(formatRunType(run), run.localDate))
+        : state.runs
+  const resultCount = workouts.length + runs.length
 
   return (
     <PageContainer>
@@ -610,8 +642,43 @@ export function HistoryPage() {
                 <h3>{selectedProgram.name}</h3>
               </div>
             ) : null}
+            <div className="history-search">
+              <label className="history-search-field">
+                <Search size={20} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Search history"
+                  placeholder="Search history"
+                  value={historyQuery}
+                  onChange={(event) => {
+                    setSelectedHistory(null)
+                    setHistoryQuery(event.target.value)
+                  }}
+                />
+              </label>
+              {query && (
+                <div className="history-search-summary">
+                  <span role="status">
+                    {resultCount === 0
+                      ? 'No matches in this view'
+                      : resultCount === 1
+                        ? '1 match'
+                        : resultCount + ' matches'}
+                  </span>
+                  <SecondaryButton
+                    type="button"
+                    onClick={() => {
+                      setSelectedHistory(null)
+                      setHistoryQuery('')
+                    }}
+                  >
+                    Clear search
+                  </SecondaryButton>
+                </div>
+              )}
+            </div>
             <div className="history-list history-card-list">
-              {historySortMode === 'program' && !selectedProgram
+              {showPrograms
                 ? programGroups.map((group) => (
                     <button
                       aria-label={`View ${group.name} history`}
@@ -629,21 +696,13 @@ export function HistoryPage() {
                           {group.workouts.length === 1 ? 'workout' : 'workouts'}
                         </span>
                         <span>
-                          Latest{' '}
+                          {query ? 'Latest match' : 'Latest'}{' '}
                           {formatHistoryDate(group.workouts[0].localDate)}
                         </span>
                       </small>
                     </button>
                   ))
-                : listHistoryItems(
-                    showFilters && filter === 'runs'
-                      ? []
-                      : (selectedProgram?.workouts ?? state.workouts),
-                    historySortMode === 'program' ||
-                      (showFilters && filter === 'workouts')
-                      ? []
-                      : state.runs,
-                  ).map((item) =>
+                : listHistoryItems(workouts, runs).map((item) =>
                     item.type === 'run' ? (
                       <button
                         aria-label={`${formatHistoryDate(item.run.localDate)} Run`}

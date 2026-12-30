@@ -5118,12 +5118,14 @@ body.keyboard-input-open .bottom-nav {
   color: var(--color-muted);
 }
 
-.settings-search-field {
+.settings-search-field,
+.history-search-field {
   position: relative;
   display: block;
 }
 
-.settings-search-field svg {
+.settings-search-field svg,
+.history-search-field svg {
   position: absolute;
   top: 50%;
   left: 14px;
@@ -5132,12 +5134,14 @@ body.keyboard-input-open .bottom-nav {
   pointer-events: none;
 }
 
-.settings-find input::placeholder {
+.settings-find input::placeholder,
+.history-search-field input::placeholder {
   color: var(--color-text);
   opacity: 0.85;
 }
 
-.settings-find input {
+.settings-find input,
+.history-search-field input {
   padding-left: 44px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -5146,6 +5150,20 @@ body.keyboard-input-open .bottom-nav {
   font-size: 16px;
   width: 100%;
   min-height: 44px;
+}
+.history-search-field input {
+  min-width: 0;
+  padding-right: 8px;
+}
+.history-search-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--color-muted);
+  font-size: 0.875rem;
 }
 .settings-find .card {
   margin-top: 8px;
