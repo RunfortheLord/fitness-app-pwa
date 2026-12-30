@@ -542,6 +542,51 @@ describe('HistoryPage', () => {
     })
   })
 
+  it('finds performed exercises and their saved machine within a program', async () => {
+    const user = userEvent.setup()
+    const repository = createWorkoutRepository(db)
+    const program = await seedProgram(db)
+    const active = await createProgramRepository(db).activateTemplate(
+      program.template.id,
+    )
+    const first = await completeSeedWorkout(
+      repository,
+      active.cycle.id,
+      active.days[0].id,
+      { localDate: '2026-06-17' },
+    )
+    const { exercises } = await repository.getWorkoutHistoryStructure(
+      first.history.id,
+    )
+    await db.workoutHistoryExercises.update(exercises[0].id, {
+      machineLabel: 'North gym',
+    })
+    await completeSeedWorkout(repository, active.cycle.id, active.days[0].id, {
+      localDate: '2026-06-19',
+    })
+    renderHistory('/history?source=home')
+    const search = await screen.findByRole('searchbox', {
+      name: 'Search history',
+    })
+    await user.type(search, 'PRESS')
+    expect(screen.getByText('2 matches')).toBeVisible()
+    await user.type(search, ' north')
+    expect(screen.getByText('1 match')).toBeVisible()
+    expect(screen.getByText('Bench press · North gym')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'By program' }))
+    await user.click(
+      screen.getByRole('button', { name: 'View Upper Lower history' }),
+    )
+    expect(screen.getByText('Bench press · North gym')).toBeVisible()
+    await user.type(search, ' jun 19')
+    expect(screen.getByText('No matches in this view')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.queryByText('Bench press · North gym')).toBeNull()
+    expect(screen.getAllByRole('button', { name: /Jun .*Upper/ })).toHaveLength(
+      2,
+    )
+  })
+
   it('searches across programs, dates and runs without changing the saved group', async () => {
     const user = userEvent.setup()
     const program = await seedProgram(db)
