@@ -914,6 +914,12 @@ export function SettingsPage() {
         <StatusMessage tone="warning">{operationError}</StatusMessage>
       ) : null}
 
+      <SettingsSearch
+        active={settingsSection}
+        onSelect={(section) => {
+          void navigate('/settings?section=' + section, { replace: true })
+        }}
+      />
       <SettingsSectionNavigation
         activeSection={settingsSection}
         onChange={(section) => {
@@ -923,7 +929,9 @@ export function SettingsPage() {
 
       {settingsSection === 'preferences' ? (
         <>
-          <SectionHeader title="Preferences" />
+          <div tabIndex={-1} id="find-prefs" className="settings-anchor">
+            <SectionHeader title="Preferences" />
+          </div>
           <Card>
             <FormField
               id="app-language-select"
@@ -1110,7 +1118,9 @@ export function SettingsPage() {
 
       {settingsSection === 'notifications' ? (
         <>
-          <SectionHeader title="Notifications" />
+          <div tabIndex={-1} id="find-alerts" className="settings-anchor">
+            <SectionHeader title="Notifications" />
+          </div>
           <Card>
             {usesSystemTimerAlertSound ? (
               <>
@@ -1255,7 +1265,9 @@ export function SettingsPage() {
 
       {settingsSection === 'integrations' ? (
         <section id="ai-meal-settings">
-          <SectionHeader title="AI meal analysis" />
+          <div tabIndex={-1} id="find-meal" className="settings-anchor">
+            <SectionHeader title="AI meal analysis" />
+          </div>
           <Card>
             <p>
               <strong>OpenAI meal analysis</strong>
@@ -1276,7 +1288,9 @@ export function SettingsPage() {
 
       {settingsSection === 'data' ? (
         <>
-          <SectionHeader title="Local data" />
+          <div tabIndex={-1} id="find-local" className="settings-anchor">
+            <SectionHeader title="Local data" />
+          </div>
           <Card className="data-panel">
             <dl className="settings-list">
               <div>
@@ -1328,7 +1342,9 @@ export function SettingsPage() {
             />
             {restorePreview ? <ImportPreview preview={restorePreview} /> : null}
           </Card>
-          <SectionHeader title="Cloud backup" />
+          <div tabIndex={-1} id="find-cloud" className="settings-anchor">
+            <SectionHeader title="Cloud backup" />
+          </div>
           <Card className="data-panel">
             <dl className="settings-list">
               <div>
@@ -1468,7 +1484,9 @@ export function SettingsPage() {
               in the cloud. Photos and API keys stay out of backups.
             </small>
           </Card>
-          <SectionHeader title="Recovery" />
+          <div tabIndex={-1} id="find-recover" className="settings-anchor">
+            <SectionHeader title="Recovery" />
+          </div>
           <Card className="data-panel">
             <div className="data-actions">
               <SecondaryButton
@@ -1527,7 +1545,9 @@ export function SettingsPage() {
               </SecondaryButton>
             </div>
           </Card>
-          <SectionHeader title="Danger zone" />
+          <div tabIndex={-1} id="find-danger" className="settings-anchor">
+            <SectionHeader title="Danger zone" />
+          </div>
           <Card className="data-panel data-danger">
             <div className="data-actions">
               <SecondaryButton
@@ -1627,7 +1647,9 @@ export function SettingsPage() {
             </Card>
           </div>
 
-          <SectionHeader title="Application" />
+          <div tabIndex={-1} id="find-about" className="settings-anchor">
+            <SectionHeader title="Application" />
+          </div>
           <Card>
             <nav
               className="settings-policy-links"
@@ -2121,6 +2143,140 @@ function ChangelogList({ entries }: { entries: typeof CHANGELOG }) {
           </ul>
         </section>
       ))}
+    </div>
+  )
+}
+
+const searchTopics: [SettingsSection, string, string, string][] = [
+  [
+    'preferences',
+    'App language',
+    'app-language-select',
+    'english spanish idioma español',
+  ],
+  [
+    'preferences',
+    'Weight unit',
+    'weight-unit-select',
+    'pounds kg lbs kilograms peso',
+  ],
+  [
+    'preferences',
+    'Exercise history',
+    'exercise-history-limit',
+    'past sets historial',
+  ],
+  [
+    'preferences',
+    'Workout set autofill',
+    'workout-autofill-mode',
+    'automatic previous values series',
+  ],
+  [
+    'preferences',
+    'Your training level',
+    'find-prefs',
+    'beginner advanced expert nivel',
+  ],
+  [
+    'notifications',
+    'Notifications',
+    'find-alerts',
+    'rest timer sounds alerts reminder descanso sonido',
+  ],
+  [
+    'integrations',
+    'AI meal analysis',
+    'find-meal',
+    'food photo camera calories comida foto',
+  ],
+  [
+    'data',
+    'Local data',
+    'find-local',
+    'export restore import file backup json zip csv copia archivo',
+  ],
+  [
+    'data',
+    'Cloud backup',
+    'find-cloud',
+    'backup restore account google apple sign in login cloud sync cuenta nube',
+  ],
+  [
+    'data',
+    'Recovery',
+    'find-recover',
+    'undo recover deleted workout restore device recuperar',
+  ],
+  ['data', 'Danger zone', 'find-danger', 'delete account clear reset eliminar'],
+  [
+    'about',
+    'Application',
+    'find-about',
+    'version support privacy terms policies help ayuda versión',
+  ],
+]
+function SettingsSearch({
+  active,
+  onSelect,
+}: {
+  active: SettingsSection
+  onSelect: (section: SettingsSection) => void
+}) {
+  const { t } = useLanguage()
+  const [query, setQuery] = useState('')
+  const [target, setTarget] = useState<{
+    section: SettingsSection
+    id: string
+  } | null>(null)
+  useEffect(() => {
+    if (!target || active !== target.section) return
+    const frame = requestAnimationFrame(() => {
+      const node = document.getElementById(target.id)
+      node?.focus({ preventScroll: true })
+      node?.scrollIntoView?.({ block: 'center' })
+      setTarget(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [active, target])
+  const words = query.trim().toLowerCase().split(/\s+/)
+  const results = searchTopics.filter(([section, label, , keywords]) =>
+    words.every((w) =>
+      (section + ' ' + label + ' ' + t(label) + ' ' + keywords)
+        .toLowerCase()
+        .includes(w),
+    ),
+  )
+  return (
+    <div className="settings-find">
+      <input
+        type="search"
+        aria-label={t('Search settings')}
+        placeholder={t('Search settings')}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {query.trim() ? (
+        <div className="card">
+          {results.length ? (
+            results.map(([section, label, id]) => (
+              <button
+                type="button"
+                key={id}
+                onClick={() => {
+                  setQuery('')
+                  setTarget({ section, id })
+                  onSelect(section)
+                }}
+              >
+                {t(label)} <span aria-hidden="true">→</span>
+              </button>
+            ))
+          ) : (
+            <p role="status">{t('No matches. Try backup, weight or timer.')}</p>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }

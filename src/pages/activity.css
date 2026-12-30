@@ -113,3 +113,44 @@
   overflow-wrap: anywhere;
   min-height: 44px;
 }
+.home-utility-nav.home-progress-nav {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.home-progress-nav .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px 2px;
+}
+@media (max-width: 360px) {
+  .home-utility-nav.home-progress-nav {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.settings-find input {
+  font-size: 16px;
+  width: 100%;
+  min-height: 44px;
+}
+.settings-find .card {
+  margin-top: 8px;
+}
+.settings-find button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+.settings-anchor:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+.home-utility-nav.home-progress-nav {
+  order: 2;
+}
+.page-container > .activity-recap {
+  order: 5;
+}
