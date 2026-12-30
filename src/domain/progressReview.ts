@@ -34,9 +34,16 @@ export function reviewTraining(
   const points = createStrengthGraphPoints(sessions, settings)
   const groups = new Map(library.map((e) => [e.id, e.primaryMuscleGroups]))
   const muscles = new Map<string, number>()
+  const breakdown = new Map<
+    string,
+    Map<string, { current: number; previous: number; last: LocalDateString }>
+  >()
   const weekStart = addLocalDays(today, -6)
+  const priorStart = addLocalDays(today, -13)
   for (const s of sessions) {
-    if (s.workout.localDate < weekStart) continue
+    const date = s.workout.localDate
+    if (date < priorStart) continue
+    const period = date < weekStart ? 'previous' : 'current'
     for (const e of s.exercises) {
       const count = (s.setsByExercise[e.id] ?? []).filter(
         (set) =>
@@ -45,8 +52,19 @@ export function reviewTraining(
       ).length
       if (!count) continue
       const labels = groups.get(e.exerciseId ?? '')?.map(primaryMuscleLabel)
-      for (const name of new Set(labels?.length ? labels : ['Unclassified']))
-        muscles.set(name, (muscles.get(name) ?? 0) + count)
+      const lift = [e.exerciseSnapshot.exerciseName, e.machineLabel]
+        .filter(Boolean)
+        .join(' · ')
+      for (const name of new Set(labels?.length ? labels : ['Unclassified'])) {
+        if (period === 'current')
+          muscles.set(name, (muscles.get(name) ?? 0) + count)
+        const rows = breakdown.get(name) ?? new Map()
+        const row = rows.get(lift) ?? { current: 0, previous: 0, last: date }
+        row[period] += count
+        if (date > row.last) row.last = date
+        rows.set(lift, row)
+        breakdown.set(name, rows)
+      }
     }
   }
   function summarize(start: LocalDateString, end: LocalDateString) {
@@ -73,6 +91,19 @@ export function reviewTraining(
   const previous = subMonths(date, 1)
   return {
     points,
+    muscleDetails: [...breakdown]
+      .map(([name, rows]) => {
+        const lifts = [...rows]
+          .map(([exercise, counts]) => ({ exercise, ...counts }))
+          .sort((a, b) => b.current - a.current || b.last.localeCompare(a.last))
+        return {
+          name,
+          current: muscles.get(name) ?? 0,
+          previous: lifts.reduce((total, lift) => total + lift.previous, 0),
+          lifts,
+        }
+      })
+      .sort((a, b) => b.current - a.current || b.previous - a.previous),
     muscles: [...muscles].sort((a, b) => b[1] - a[1]),
     current: summarize(formatLocalDate(first), today),
     prior: summarize(

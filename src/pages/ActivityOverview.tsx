@@ -35,6 +35,7 @@ async function loadActivity(end: LocalDateString) {
     meters: 0,
     seconds: 0,
     sets: 0,
+    entries: [] as { id: string; name: string; detail: string }[],
   }))
   const byDate = new Map(days.map((day) => [day.date, day]))
   for (const { workout, setsByExercise } of sessions) {
@@ -42,9 +43,19 @@ async function loadActivity(end: LocalDateString) {
     if (day) {
       day.workouts++
       day.seconds += workout.durationSeconds
-      day.sets += Object.values(setsByExercise)
+      const sets = Object.values(setsByExercise)
         .flat()
         .filter((set) => set.completed).length
+      day.sets += sets
+      day.entries.push({
+        id: 'workout-' + workout.id,
+        name: workout.name,
+        detail:
+          sets +
+          (sets === 1 ? ' set' : ' sets') +
+          ' · ' +
+          formatDuration(workout.durationSeconds),
+      })
     }
   }
   for (const run of runs) {
@@ -53,6 +64,19 @@ async function loadActivity(end: LocalDateString) {
       day.runs++
       day.meters += run.distanceMeters
       day.seconds += run.elapsedSeconds
+      day.entries.push({
+        id: 'run-' + run.id,
+        name:
+          run.trackingMode === 'treadmill'
+            ? 'Treadmill run'
+            : run.trackingMode === 'manual'
+              ? 'Manual run'
+              : 'Outdoor run',
+        detail:
+          formatDistance(run.distanceMeters) +
+          ' · ' +
+          formatDuration(run.elapsedSeconds),
+      })
     }
   }
   return days
@@ -66,6 +90,7 @@ export function ActivityOverview({
   history: DailyCalorieHistory[]
 }) {
   const { language, t } = useLanguage()
+  const [selectedDate, setSelectedDate] = useState<LocalDateString | null>(null)
   const [days, setDays] = useState<Awaited<
     ReturnType<typeof loadActivity>
   > | null>()
@@ -90,6 +115,7 @@ export function ActivityOverview({
       </StatusMessage>
     )
   if (!days) return <LoadingState label={t('Loading activity')} />
+  const selectedDay = days.find((day) => day.date === selectedDate)
   const week = days.slice(-7)
   const logged = history.filter((item) => item.loggedCalories > 0)
   const stats = [
@@ -151,26 +177,53 @@ export function ActivityOverview({
             ' ' +
             t('Runs')
           return (
-            <span
-              key={d.date}
-              role="listitem"
-              aria-label={label}
-              title={label}
-              data-kind={
-                d.workouts
-                  ? d.runs
-                    ? 'both'
-                    : 'lift'
-                  : d.runs
-                    ? 'run'
-                    : 'none'
-              }
-            >
-              {Number(d.date.slice(-2))}
+            <span key={d.date} role="listitem" aria-label={label}>
+              <button
+                type="button"
+                aria-label={label}
+                aria-pressed={selectedDate === d.date}
+                onClick={() =>
+                  setSelectedDate(selectedDate === d.date ? null : d.date)
+                }
+                data-kind={
+                  d.workouts
+                    ? d.runs
+                      ? 'both'
+                      : 'lift'
+                    : d.runs
+                      ? 'run'
+                      : 'none'
+                }
+              >
+                {Number(d.date.slice(-2))}
+              </button>
             </span>
           )
         })}
       </div>
+      {selectedDay ? (
+        <section
+          className="activity-day-detail"
+          aria-label="Selected day"
+          aria-live="polite"
+        >
+          <strong>{formatSelectedDateLabel(selectedDay.date, language)}</strong>
+          {selectedDay.entries.length ? (
+            selectedDay.entries.map((entry) => (
+              <div key={entry.id}>
+                <span>{entry.name}</span>
+                <small>{entry.detail}</small>
+              </div>
+            ))
+          ) : (
+            <p>No workouts or runs logged.</p>
+          )}
+        </section>
+      ) : (
+        <small className="activity-hint">
+          Tap a date to see workouts and runs.
+        </small>
+      )}
     </Card>
   )
 }
