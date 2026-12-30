@@ -89,6 +89,7 @@ import { workoutRepository } from '@repositories/workoutRepository'
 import { settingsRepository } from '@repositories/settingsRepository'
 import {
   getCachedHistoryPageData,
+  loadHistoryWorkouts,
   setCachedHistoryPageData,
   type HistoryPageState,
 } from '@pages/historyPageCache'
@@ -183,9 +184,8 @@ export function HistoryPage() {
     }
 
     let isCurrent = true
-    void workoutRepository
-      .listRecentCompletedWorkouts(5000)
-      .then(async (workouts) => {
+    void loadHistoryWorkouts()
+      .then(async ({ workouts, exerciseLabels }) => {
         const runs = await runRepository.listRecentCompletedRuns(5000)
         if (!isCurrent) {
           return
@@ -217,6 +217,7 @@ export function HistoryPage() {
         const nextState: HistoryPageState = {
           status: 'ready',
           workouts,
+          exerciseLabels,
           runs,
           selected: selectedStructure?.workout ?? null,
           selectedRun,
@@ -503,13 +504,29 @@ export function HistoryPage() {
   const showPrograms = historySortMode === 'program' && !selectedProgram
   const query = historyQuery.trim().toLowerCase().replaceAll(',', '')
   const words = query.split(/\s+/)
-  function matches(name: string, date: string) {
+  const matchedExercises = new Map<string, string>()
+  const exerciseLabels = state.exerciseLabels
+  function matches(name: string, date: string, workoutId?: string) {
     if (!query) return true
     const label = [name, date, formatHistoryDate(date)]
       .join(' ')
       .toLowerCase()
       .replaceAll(',', '')
-    return words.every((word) => label.includes(word))
+    const remaining = words.filter((word) => !label.includes(word))
+    if (workoutId) {
+      // All exercise-specific words must refer to the same lift and machine.
+      const hits = exerciseLabels.get(workoutId)?.filter((exercise) => {
+        const text = exercise.toLowerCase().replaceAll(',', '')
+        return (remaining.length ? remaining : words).every((word) =>
+          text.includes(word),
+        )
+      })
+      if (hits?.length) {
+        matchedExercises.set(workoutId, hits.join(' • '))
+        return true
+      }
+    }
+    return remaining.length === 0
   }
   const workouts =
     showFilters && filter === 'runs'
@@ -518,7 +535,11 @@ export function HistoryPage() {
         ? (selectedProgram?.workouts ?? state.workouts)
         : (selectedProgram ? [selectedProgram] : groups).flatMap((group) =>
             group.workouts.filter((workout) =>
-              matches(group.name + ' ' + workout.name, workout.localDate),
+              matches(
+                group.name + ' ' + workout.name,
+                workout.localDate,
+                workout.id,
+              ),
             ),
           )
   const programGroups =
@@ -648,7 +669,7 @@ export function HistoryPage() {
                 <input
                   type="search"
                   aria-label="Search history"
-                  placeholder="Search history"
+                  placeholder="Search history or lifts"
                   value={historyQuery}
                   onChange={(event) => {
                     setSelectedHistory(null)
@@ -759,7 +780,7 @@ export function HistoryPage() {
                       <button
                         aria-label={`${formatHistoryDate(
                           item.workout.localDate,
-                        )} ${item.workout.name}`}
+                        )} ${item.workout.name}${matchedExercises.has(item.workout.id) ? ' · ' + matchedExercises.get(item.workout.id) : ''}`}
                         aria-pressed={
                           selectionMode
                             ? selectedHistory?.type === 'workout' &&
@@ -787,6 +808,11 @@ export function HistoryPage() {
                             {formatHistoryDate(item.workout.localDate)}
                           </strong>
                           <span>{item.workout.name}</span>
+                          {matchedExercises.has(item.workout.id) && (
+                            <small>
+                              {matchedExercises.get(item.workout.id)}
+                            </small>
+                          )}
                         </span>
                         {selectionMode ? (
                           <span

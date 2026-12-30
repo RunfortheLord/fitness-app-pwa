@@ -13,6 +13,7 @@ export type HistoryPageState =
   | {
       status: 'ready'
       workouts: WorkoutHistoryEntry[]
+      exerciseLabels: Map<string, string[]>
       runs: Run[]
       selected: WorkoutHistoryEntry | null
       selectedRun: RunStructure | null
@@ -35,9 +36,34 @@ export function clearCachedHistoryPageData() {
   cachedHistoryPageData = undefined
 }
 
+export async function loadHistoryWorkouts() {
+  const structures =
+    await workoutRepository.listCompletedWorkoutHistoryStructures(
+      undefined,
+      5000,
+    )
+  // Keep only searchable labels in the page cache, not every workout's sets.
+  const exerciseLabels = new Map<string, string[]>()
+  for (const { workout, exercises, setsByExercise } of structures) {
+    const labels = exercises
+      .filter(
+        (exercise) =>
+          !exercise.skipped &&
+          setsByExercise[exercise.id]?.some((set) => set.completed),
+      )
+      .map((exercise) =>
+        [exercise.exerciseSnapshot.exerciseName, exercise.machineLabel?.trim()]
+          .filter(Boolean)
+          .join(' · '),
+      )
+    exerciseLabels.set(workout.id, [...new Set(labels)])
+  }
+  return { workouts: structures.map((entry) => entry.workout), exerciseLabels }
+}
+
 export async function preloadHistoryPageData() {
-  const [workouts, runs] = await Promise.all([
-    workoutRepository.listRecentCompletedWorkouts(5000),
+  const [{ workouts, exerciseLabels }, runs] = await Promise.all([
+    loadHistoryWorkouts(),
     runRepository.listRecentCompletedRuns(5000),
   ])
   const state: HistoryPageState =
@@ -46,6 +72,7 @@ export async function preloadHistoryPageData() {
       : {
           status: 'ready',
           workouts,
+          exerciseLabels,
           runs,
           selected: null,
           selectedRun: null,
