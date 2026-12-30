@@ -1311,6 +1311,11 @@ export function SettingsPage() {
             <small>
               Local backup files and ZIP exports stay on this device.
             </small>
+            <small>
+              {t(
+                'Export a ZIP for analysis. Only a JSON backup can restore the app from a file.',
+              )}
+            </small>
             <input
               ref={fileInputRef}
               aria-label="Restore JSON backup file"
