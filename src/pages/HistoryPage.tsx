@@ -1,3 +1,4 @@
+import { ProgressReview, GraphChange } from './ProgressReview'
 import { RunningChart } from './ActivityOverview'
 import {
   ArrowLeft,
@@ -174,7 +175,9 @@ export function HistoryPage() {
   useEffect(() => {
     if (
       location.pathname.startsWith('/graphs') ||
-      ['bodyweight', 'running'].includes(searchParams.get('view') ?? '') ||
+      ['bodyweight', 'running', 'progress'].includes(
+        searchParams.get('view') ?? '',
+      ) ||
       searchParams.get('view') === 'graphs'
     ) {
       return
@@ -356,6 +359,7 @@ export function HistoryPage() {
   }
 
   const view = searchParams.get('view')
+  if (view === 'progress') return <ProgressReview />
   if (
     location.pathname.startsWith('/graphs') ||
     view === 'bodyweight' ||
@@ -1218,6 +1222,7 @@ function StrengthGraphsView({
                 options={strengthRangeOptions}
                 value={range}
               />
+              <GraphChange points={model.points} metric={strengthMetric} />
               {strengthMetric === 'estimated_1rm' && !personalRecord ? (
                 <EmptyState
                   title="No eligible estimate"

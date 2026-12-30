@@ -1,5 +1,5 @@
 import { ActivityOverview } from './ActivityOverview'
-import { Dumbbell, History, LineChart, Scale } from 'lucide-react'
+import { Dumbbell, History, LineChart, Scale, Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -325,7 +325,10 @@ export function HomePage() {
             </div>
           </Card>
 
-          <section className="home-utility-nav" aria-label="Home shortcuts">
+          <section
+            className="home-utility-nav home-progress-nav"
+            aria-label="Home shortcuts"
+          >
             <SecondaryButton
               type="button"
               onClick={() => void navigate('/history?source=home')}
@@ -346,6 +349,13 @@ export function HomePage() {
             >
               <Scale aria-hidden="true" size={18} />
               {t('Bodyweight')}
+            </SecondaryButton>
+            <SecondaryButton
+              type="button"
+              onClick={() => void navigate('/history?view=progress')}
+            >
+              <Trophy aria-hidden="true" size={18} />
+              {t('Progress')}
             </SecondaryButton>
           </section>
 
