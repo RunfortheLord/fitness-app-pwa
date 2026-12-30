@@ -386,7 +386,7 @@ describe('HistoryPage', () => {
       })
       await repository.completeWorkout({ workoutId: session.workout.id })
     }
-    renderHistory('/history?view=graphs')
+    const graph = renderHistory('/history?view=graphs')
     const selector = await screen.findByLabelText('Machine')
     expect(selector).toHaveDisplayValue('Home')
     await user.click(screen.getByRole('button', { name: 'All' }))
@@ -400,6 +400,25 @@ describe('HistoryPage', () => {
     expect(
       screen.getAllByRole('button', { name: /lb total volume/ }),
     ).toHaveLength(2)
+    graph.unmount()
+    renderHistory('/history?view=progress')
+    await user.click(await screen.findByRole('button', { name: 'Records' }))
+    await user.click(screen.getByRole('button', { name: 'Volume' }))
+    await user.type(screen.getByRole('searchbox'), 'Travel')
+    await user.click(screen.getByText(/Bench press · Travel/))
+    await user.click(await screen.findByRole('link', { name: 'View graph' }))
+    expect(await screen.findByLabelText('Machine')).toHaveDisplayValue('Travel')
+    expect(
+      screen.getByRole('button', { name: 'Total volume' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByText('Personal record · 1,500 lb')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back to records' }))
+    expect(await screen.findByRole('searchbox')).toHaveValue('Travel')
+    expect(screen.getByRole('link', { name: 'View graph' })).toBeVisible()
   })
 
   it('graphs total completed-set volume per exercise and workout', async () => {
