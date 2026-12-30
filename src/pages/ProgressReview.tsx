@@ -345,7 +345,19 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
               </strong>
             </summary>
             {expanded.includes(o.exerciseId) ? (
-              <Compare id={o.exerciseId} points={points} metric={metric} />
+              <>
+                <Compare id={o.exerciseId} points={points} metric={metric} />
+                <Link
+                  className="review-link"
+                  to="/history?view=graphs"
+                  state={{
+                    recordPointId: o.allTimeBest.id,
+                    recordMetric: metric,
+                  }}
+                >
+                  View graph
+                </Link>
+              </>
             ) : null}
           </details>
         ))}
@@ -491,9 +503,6 @@ function Compare({
           )
         })}
       </div>
-      <Link className="review-link" to="/history?view=graphs">
-        {t('Graphs')}
-      </Link>
     </>
   )
 }
