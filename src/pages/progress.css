@@ -187,3 +187,34 @@
     }
   }
 }
+
+.review .muscle-breakdown summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px 0;
+  color: var(--color-text);
+  font-size: 14px;
+}
+.muscle-breakdown progress {
+  grid-column: 1/-1;
+}
+.muscle-comparison,
+.muscle-comparison > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5em 4.5em;
+  gap: 6px;
+  text-align: right;
+  font-size: 13px;
+}
+.muscle-comparison > div {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--color-border);
+  padding: 8px 0;
+}
+.muscle-comparison > :first-child,
+.muscle-comparison > div > :first-child {
+  text-align: left;
+}
+.review .muscle-comparison small {
+  margin: 2px 0 0;
+}

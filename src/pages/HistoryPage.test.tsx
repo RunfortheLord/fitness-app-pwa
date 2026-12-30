@@ -60,6 +60,27 @@ describe('HistoryPage', () => {
     expect(training.current.volume).toBe(620)
     expect(training.weeks[3].average).toBe(1500)
     expect(training.muscles[0][1]).toBe(2)
+    const later = reviewTraining('2026-06-25', structures, [], [], settings)
+    expect(later.muscleDetails).toEqual([
+      {
+        name: 'Unclassified',
+        current: 1,
+        previous: 1,
+        lifts: [
+          {
+            exercise: 'Bench press',
+            current: 1,
+            previous: 1,
+            last: '2026-06-19',
+          },
+        ],
+      },
+    ])
+    const priorOnly = reviewTraining('2026-06-26', structures, [], [], settings)
+    expect(priorOnly.muscleDetails[0]).toMatchObject({
+      current: 0,
+      previous: 2,
+    })
     renderHistory('/history?view=progress')
     expect(await screen.findByText('Month to date')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Records' }))

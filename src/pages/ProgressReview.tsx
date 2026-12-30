@@ -158,7 +158,7 @@ export function ProgressReview() {
 }
 
 function Training({ data }: { data: Review }) {
-  const { current, prior, weeks, muscles } = data
+  const { current, prior, weeks, muscleDetails } = data
   const { language, t } = useLanguage()
   const unit = useWeightUnit()
   const range = (period: Review['current']) =>
@@ -207,14 +207,48 @@ function Training({ data }: { data: Review }) {
           {t('Last 7 days')} · {t('Volume')}{' '}
           {formatTotalVolume(weeks[3].volume, unit)}
         </small>
-        {muscles.map(([name, count]) => (
-          <div key={name} className="review-bar">
-            <span>{t(name)}</span>
-            <strong>{count}</strong>
-            <progress max={muscles[0][1]} value={count} aria-label={t(name)} />
-          </div>
+        {muscleDetails.length ? (
+          <small>
+            Tap a muscle to compare exercises with the previous 7 days.
+          </small>
+        ) : null}
+        {muscleDetails.map(({ name, current: count, previous, lifts }) => (
+          <details className="muscle-breakdown" key={name}>
+            <summary>
+              <span>{t(name)}</span>
+              <strong>{count}</strong>
+              <progress
+                max={Math.max(1, muscleDetails[0].current)}
+                value={count}
+                aria-label={t(name)}
+              />
+            </summary>
+            <div className="muscle-comparison">
+              <span>Working sets</span>
+              <span>Prior 7d</span>
+              <span>Last 7d</span>
+              {lifts.map((lift) => (
+                <div key={lift.exercise}>
+                  <span>
+                    {lift.exercise}
+                    <small>
+                      Last trained{' '}
+                      {formatSelectedDateLabel(lift.last, language)}
+                    </small>
+                  </span>
+                  <span>{lift.previous}</span>
+                  <strong>{lift.current}</strong>
+                </div>
+              ))}
+              <div>
+                <strong>Total</strong>
+                <span>{previous}</span>
+                <strong>{count}</strong>
+              </div>
+            </div>
+          </details>
         ))}
-        {!muscles.length ? (
+        {!muscleDetails.length ? (
           <p>{t('Complete a working set to see your breakdown.')}</p>
         ) : null}
         <details>
