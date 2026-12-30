@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -2249,13 +2250,16 @@ function SettingsSearch({
   )
   return (
     <div className="settings-find">
-      <input
-        type="search"
-        aria-label={t('Search settings')}
-        placeholder={t('Search settings')}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <label className="settings-search-field">
+        <Search size={20} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label={t('Search settings')}
+          placeholder={t('Search settings')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
       {query.trim() ? (
         <div className="card">
           {results.length ? (
