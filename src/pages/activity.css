@@ -77,7 +77,10 @@
 .activity-recap [data-kind='both'] {
   --day-color: #ffbd79;
 }
-.activity-days span {
+.activity-days button {
+  padding: 0;
+  width: 100%;
+  border: 0;
   display: grid;
   place-items: center;
   border-radius: 6px;
@@ -85,9 +88,9 @@
   color: var(--color-bg);
   font-weight: 700;
   font-size: 12px;
-  height: 26px;
+  min-height: 40px;
 }
-.activity-days span[data-kind='none'] {
+.activity-days button[data-kind='none'] {
   color: var(--color-muted);
   font-weight: 500;
 }
@@ -131,4 +134,27 @@
 }
 .page-container > .activity-recap {
   order: 5;
+}
+
+.activity-days button[aria-pressed='true'] {
+  outline: 2px solid var(--color-text);
+  outline-offset: 1px;
+}
+.activity-day-detail,
+.activity-hint {
+  display: block;
+  margin-top: 12px;
+}
+.activity-day-detail {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.activity-day-detail div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
 }
