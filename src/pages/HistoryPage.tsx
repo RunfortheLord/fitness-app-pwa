@@ -360,7 +360,35 @@ export function HistoryPage() {
   }
 
   const view = searchParams.get('view')
-  if (view === 'progress') return <ProgressReview />
+  const recordPointId =
+    view === 'graphs' && typeof location.state?.recordPointId === 'string'
+      ? location.state.recordPointId
+      : undefined
+  const recordScroll = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (recordPointId) {
+      scrollAppTo(0)
+    } else if (view === 'progress' && recordScroll.current !== null) {
+      scrollAppTo(recordScroll.current)
+      recordScroll.current = null
+    }
+  }, [view, recordPointId])
+  // Keep the search, expanded record and session pair mounted while inspecting its graph.
+  const withReview = (graph: React.ReactNode) => (
+    <>
+      <div
+        hidden={Boolean(recordPointId)}
+        onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('a'))
+            recordScroll.current = getAppScrollTop()
+        }}
+      >
+        <ProgressReview />
+      </div>
+      {graph}
+    </>
+  )
+  if (view === 'progress') return withReview(null)
   if (
     location.pathname.startsWith('/graphs') ||
     view === 'bodyweight' ||
@@ -412,15 +440,22 @@ export function HistoryPage() {
           <RunningChart />
         </PageContainer>
       )
-    return category === 'bodyweight' ? (
-      <BodyweightProgressView tabs={tabs} onShowWorkouts={showHistory} />
-    ) : (
+    if (category === 'bodyweight')
+      return <BodyweightProgressView tabs={tabs} onShowWorkouts={showHistory} />
+    const graph = (
       <StrengthGraphsView
         graphCategory={category}
         tabs={tabs}
-        onShowWorkouts={showHistory}
+        recordPointId={recordPointId}
+        initialMetric={
+          recordPointId && location.state.recordMetric === 'volume'
+            ? 'volume'
+            : 'estimated_1rm'
+        }
+        onShowWorkouts={recordPointId ? () => void navigate(-1) : showHistory}
       />
     )
+    return recordPointId ? withReview(graph) : graph
   }
 
   if (state.status === 'loading') {
@@ -1034,17 +1069,23 @@ function BodyweightProgressView({
 }
 
 function StrengthGraphsView({
+  recordPointId,
+  initialMetric,
   graphCategory,
   tabs,
   onShowWorkouts,
 }: {
+  recordPointId?: string
+  initialMetric: StrengthMetric
   graphCategory: 'strength' | 'calories'
   tabs: React.ReactNode
   onShowWorkouts: () => void
 }) {
   const [strengthMetric, setStrengthMetric] =
-    useState<StrengthMetric>('estimated_1rm')
-  const [range, setRange] = useState<StrengthRange>('3m')
+    useState<StrengthMetric>(initialMetric)
+  const [range, setRange] = useState<StrengthRange>(
+    recordPointId ? 'all' : '3m',
+  )
   const [calorieRange, setCalorieRange] = useState<CalorieHistoryRange>('1w')
   const [calorieHistory, setCalorieHistory] = useState<DailyCalorieHistory[]>(
     [],
@@ -1098,10 +1139,18 @@ function StrengthGraphsView({
               right.completedAt.localeCompare(left.completedAt) ||
               right.localDate.localeCompare(left.localDate),
           )[0]?.parentId ?? ''
+        const record = recordPointId
+          ? nextPoints.find((point) => point.id === recordPointId)
+          : undefined
+        if (record) setMachine(record.exerciseId)
         setPoints(nextPoints)
         setSelectedExerciseId(
           (current) =>
-            current || latestExerciseId || options[0]?.exerciseId || '',
+            record?.parentId ||
+            current ||
+            latestExerciseId ||
+            options[0]?.exerciseId ||
+            '',
         )
         setStatus('ready')
       })
@@ -1114,7 +1163,7 @@ function StrengthGraphsView({
     return () => {
       isCurrent = false
     }
-  }, [])
+  }, [recordPointId])
 
   useSubpageBackGesture(pickerOpen, () => setPickerOpen(false))
 
@@ -1148,6 +1197,10 @@ function StrengthGraphsView({
   )
   const personalRecord =
     listStrengthExerciseOptions(exercisePoints).at(0)?.allTimeBest
+  const displayedRecord =
+    strengthMetric === 'volume'
+      ? listStrengthExerciseOptions(exercisePoints, 'volume').at(0)?.allTimeBest
+      : personalRecord
   const rangedPoints = filterStrengthPointsForRange({
     points: exercisePoints,
     range,
@@ -1186,7 +1239,7 @@ function StrengthGraphsView({
         title="Graphs"
         action={
           <IconButton
-            aria-label="Back to history"
+            aria-label={recordPointId ? 'Back to records' : 'Back to history'}
             type="button"
             onClick={onShowWorkouts}
           >
@@ -1279,13 +1332,15 @@ function StrengthGraphsView({
                 ]}
                 value={strengthMetric}
               />
-              {hasMachines && personalRecord ? (
+              {hasMachines && displayedRecord ? (
                 <p className="muted">
                   Personal record ·{' '}
-                  {formatEstimatedWeight(
-                    personalRecord.estimatedOneRepMax!,
-                    weightUnit,
-                  )}
+                  {strengthMetric === 'volume'
+                    ? formatTotalVolume(displayedRecord.totalVolume, weightUnit)
+                    : formatEstimatedWeight(
+                        displayedRecord.estimatedOneRepMax!,
+                        weightUnit,
+                      )}
                 </p>
               ) : null}
               <SegmentedControl
