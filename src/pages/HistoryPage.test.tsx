@@ -1,3 +1,5 @@
+import { reviewTraining } from '@domain/progressReview'
+import { exerciseRepository } from '@repositories/exerciseRepository'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -29,6 +31,50 @@ afterEach(async () => {
 })
 
 describe('HistoryPage', () => {
+  it('compares two weighted sessions, then inspects a nutrition day', async () => {
+    const user = userEvent.setup()
+    const repository = createWorkoutRepository(db)
+    const program = await seedProgram(db)
+    const active = await createProgramRepository(db).activateTemplate(
+      program.template.id,
+    )
+    await completeSeedWorkout(repository, active.cycle.id, active.days[0].id, {
+      localDate: '2026-06-17',
+      weight: 100,
+      reps: 5,
+    })
+    await completeSeedWorkout(repository, active.cycle.id, active.days[0].id, {
+      localDate: '2026-06-19',
+      weight: 120,
+      reps: 1,
+    })
+    const { structures, settings } = await repository.strengthHistory()
+    const training = reviewTraining(
+      '2026-06-19',
+      structures,
+      [],
+      await exerciseRepository.searchExercises({ includeArchived: true }),
+      settings,
+    )
+    expect(training.current.count).toBe(2)
+    expect(training.current.volume).toBe(620)
+    expect(training.weeks[3].average).toBe(1500)
+    expect(training.muscles[0][1]).toBe(2)
+    renderHistory('/history?view=progress')
+    expect(await screen.findByText('Month to date')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Records' }))
+    await user.click(screen.getByText('2026-06-19'))
+    expect(await screen.findByText('100 lb × 5')).toBeInTheDocument()
+    expect(screen.getByText('120 lb × 1')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('First session'), '1')
+    expect(screen.getByLabelText('Second session')).toHaveValue('0')
+    await user.click(screen.getByRole('button', { name: 'Nutrition' }))
+    const days = screen.getAllByRole('button', { name: /No log/ })
+    expect(days).toHaveLength(30)
+    await user.click(days[0])
+    expect(days[0]).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('switches graph categories and compares distance, elapsed time and moving pace', async () => {
     const user = userEvent.setup()
     await createRunRepository(db).logManualRun({
