@@ -98,16 +98,18 @@ export function historyMetricsForExercise(exercise: WorkoutHistoryExercise) {
   )
 }
 
+const historyDateFormatter = new Intl.DateTimeFormat('en-US', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
 export function formatHistoryDate(localDate: string) {
   const [year, month, day] = localDate.split('-').map(Number)
   if (!year || !month || !day) {
     return localDate
   }
-  return new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(year, month - 1, day))
+  return historyDateFormatter.format(new Date(year, month - 1, day))
 }
 
 export function formatHistoryDuration(seconds: number | null | undefined) {
