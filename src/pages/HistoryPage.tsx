@@ -1,3 +1,4 @@
+import { RunningChart } from './ActivityOverview'
 import {
   ArrowLeft,
   CheckSquare,
@@ -141,6 +142,7 @@ export function HistoryPage() {
     () => getCachedHistoryPageData() ?? { status: 'loading' },
   )
   const [revision, setRevision] = useState(0)
+  const [filter, setFilter] = useState('all')
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedHistory, setSelectedHistory] = useState<HistorySelection>(null)
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false)
@@ -170,7 +172,7 @@ export function HistoryPage() {
   useEffect(() => {
     if (
       location.pathname.startsWith('/graphs') ||
-      searchParams.get('view') === 'bodyweight' ||
+      ['bodyweight', 'running'].includes(searchParams.get('view') ?? '') ||
       searchParams.get('view') === 'graphs'
     ) {
       return
@@ -351,30 +353,65 @@ export function HistoryPage() {
     }
   }
 
+  const view = searchParams.get('view')
   if (
     location.pathname.startsWith('/graphs') ||
-    searchParams.get('view') === 'bodyweight'
+    view === 'bodyweight' ||
+    view === 'running' ||
+    view === 'graphs'
   ) {
-    return (
-      <BodyweightProgressView
-        onShowExerciseGraphs={() => {
-          setSearchParams({ view: 'graphs' })
-        }}
-        onShowWorkouts={() => {
-          setSearchParams({})
-          setRevision((current) => current + 1)
-        }}
-      />
+    const category =
+      view === 'running'
+        ? 'running'
+        : view === 'graphs'
+          ? searchParams.get('category') === 'calories'
+            ? 'calories'
+            : 'strength'
+          : 'bodyweight'
+    const showHistory = () => {
+      navigate('/history')
+      setRevision((current) => current + 1)
+    }
+    const tabs = (
+      <div className="graph-tabs">
+        <SegmentedControl
+          label="Graph category"
+          options={graphOptions}
+          value={category}
+          onChange={(value) => {
+            if (value === category) return
+            navigate(
+              '/history?view=' +
+                (value === 'strength' || value === 'calories'
+                  ? 'graphs&category=' + value
+                  : value),
+            )
+          }}
+        />
+      </div>
     )
-  }
-
-  if (searchParams.get('view') === 'graphs') {
-    return (
+    if (category === 'running')
+      return (
+        <PageContainer>
+          <SectionHeader
+            title="Graphs"
+            action={
+              <SecondaryButton type="button" onClick={showHistory}>
+                History
+              </SecondaryButton>
+            }
+          />
+          {tabs}
+          <RunningChart />
+        </PageContainer>
+      )
+    return category === 'bodyweight' ? (
+      <BodyweightProgressView tabs={tabs} onShowWorkouts={showHistory} />
+    ) : (
       <StrengthGraphsView
-        onShowWorkouts={() => {
-          setSearchParams({})
-          setRevision((current) => current + 1)
-        }}
+        graphCategory={category}
+        tabs={tabs}
+        onShowWorkouts={showHistory}
       />
     )
   }
@@ -447,10 +484,16 @@ export function HistoryPage() {
   const selectedItemLabel = selectedHistory
     ? historySelectionLabel(selectedHistory, state.workouts, state.runs)
     : 'this day'
+  const showFilters =
+    historySortMode === 'recent' &&
+    state.runs.length > 0 &&
+    state.workouts.length > 0 &&
+    !selectionMode
   const programGroups = groupWorkoutHistoryByProgram(state.workouts)
-  const selectedProgram = historyProgramId
-    ? (programGroups.find((group) => group.id === historyProgramId) ?? null)
-    : null
+  const selectedProgram =
+    historySortMode === 'program' && historyProgramId
+      ? (programGroups.find((group) => group.id === historyProgramId) ?? null)
+      : null
 
   return (
     <PageContainer>
@@ -538,6 +581,20 @@ export function HistoryPage() {
               ]}
               value={historySortMode}
             />
+            {showFilters ? (
+              <div className="activity-filter">
+                <SegmentedControl
+                  label="Activity type"
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { label: 'All', value: 'all' },
+                    { label: 'Workouts', value: 'workouts' },
+                    { label: 'Runs', value: 'runs' },
+                  ]}
+                />
+              </div>
+            ) : null}
             {historySortMode === 'program' && selectedProgram ? (
               <div className="history-program-heading">
                 <SecondaryButton
@@ -572,8 +629,13 @@ export function HistoryPage() {
                     </button>
                   ))
                 : listHistoryItems(
-                    selectedProgram?.workouts ?? state.workouts,
-                    historySortMode === 'program' ? [] : state.runs,
+                    showFilters && filter === 'runs'
+                      ? []
+                      : (selectedProgram?.workouts ?? state.workouts),
+                    historySortMode === 'program' ||
+                      (showFilters && filter === 'workouts')
+                      ? []
+                      : state.runs,
                   ).map((item) =>
                     item.type === 'run' ? (
                       <button
@@ -754,16 +816,22 @@ export function HistoryPage() {
   )
 }
 
+const graphOptions = [
+  { label: 'Exercises', value: 'strength' },
+  { label: 'Body Weight', value: 'bodyweight' },
+  { label: 'Calories', value: 'calories' },
+  { label: 'Running', value: 'running' },
+]
 function BodyweightProgressView({
-  onShowExerciseGraphs,
+  tabs,
   onShowWorkouts,
 }: {
-  onShowExerciseGraphs: () => void
+  tabs: React.ReactNode
   onShowWorkouts: () => void
 }) {
   const { t } = useLanguage()
   const [range, setRange] = useState<BodyweightRange>('3m')
-  const [graphCategory, setGraphCategory] = useState('bodyweight')
+
   const [entries, setEntries] = useState<BodyweightEntry[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
@@ -819,93 +887,69 @@ function BodyweightProgressView({
           </SecondaryButton>
         }
       />
-      <SegmentedControl
-        label="Graph category"
-        onChange={(value) => {
-          if (value === 'exercises') {
-            onShowExerciseGraphs()
-            return
-          }
-          setGraphCategory(value)
-        }}
-        options={[
-          { label: 'Body Weight', value: 'bodyweight' },
-          { label: 'Exercises', value: 'exercises' },
-          { label: 'Running', value: 'running' },
-        ]}
-        value={graphCategory}
-      />
-      {graphCategory === 'running' ? (
-        <Card title="Running">
-          <EmptyState
-            title="No running graph selected"
-            message="Completed runs remain available from History."
-          />
-        </Card>
-      ) : null}
-      {graphCategory === 'bodyweight' ? (
-        <Card title="Bodyweight progress">
-          <div className="button-row">
+      {tabs}
+      <Card title="Bodyweight progress">
+        <div className="button-row">
+          <SecondaryButton
+            disabled={!openBodyweightSheet}
+            type="button"
+            onClick={() => openBodyweightSheet?.(today)}
+          >
+            Log Bodyweight
+          </SecondaryButton>
+          {selectedEntry && openBodyweightSheet ? (
             <SecondaryButton
-              disabled={!openBodyweightSheet}
               type="button"
-              onClick={() => openBodyweightSheet?.(today)}
+              onClick={() =>
+                openBodyweightSheet({
+                  entryId: selectedEntry.id,
+                  localDate: selectedEntry.localDate,
+                })
+              }
             >
-              Log Bodyweight
+              Edit Selected
             </SecondaryButton>
-            {selectedEntry && openBodyweightSheet ? (
-              <SecondaryButton
-                type="button"
-                onClick={() =>
-                  openBodyweightSheet({
-                    entryId: selectedEntry.id,
-                    localDate: selectedEntry.localDate,
-                  })
-                }
-              >
-                Edit Selected
-              </SecondaryButton>
-            ) : null}
-          </div>
-          <SegmentedControl
-            label="Bodyweight range"
-            onChange={(value) => {
-              setRange(value as BodyweightRange)
-              setSelectedEntryId(null)
-            }}
-            options={bodyweightRangeOptions}
-            value={range}
+          ) : null}
+        </div>
+        <SegmentedControl
+          label="Bodyweight range"
+          onChange={(value) => {
+            setRange(value as BodyweightRange)
+            setSelectedEntryId(null)
+          }}
+          options={bodyweightRangeOptions}
+          value={range}
+        />
+        {status === 'loading' ? (
+          <LoadingState label="Loading bodyweight progress" />
+        ) : null}
+        {status === 'error' ? (
+          <StatusMessage tone="warning">
+            {t('Bodyweight progress could not load.')}
+          </StatusMessage>
+        ) : null}
+        {status === 'ready' ? (
+          <BodyweightChart
+            model={model}
+            trendWeight={currentTrendWeight(entries)}
+            onSelect={(entry) => setSelectedEntryId(entry.id)}
+            selectedEntry={selectedEntry}
           />
-          {status === 'loading' ? (
-            <LoadingState label="Loading bodyweight progress" />
-          ) : null}
-          {status === 'error' ? (
-            <StatusMessage tone="warning">
-              {t('Bodyweight progress could not load.')}
-            </StatusMessage>
-          ) : null}
-          {status === 'ready' ? (
-            <BodyweightChart
-              model={model}
-              trendWeight={currentTrendWeight(entries)}
-              onSelect={(entry) => setSelectedEntryId(entry.id)}
-              selectedEntry={selectedEntry}
-            />
-          ) : null}
-        </Card>
-      ) : null}
+        ) : null}
+      </Card>
     </PageContainer>
   )
 }
 
 function StrengthGraphsView({
+  graphCategory,
+  tabs,
   onShowWorkouts,
 }: {
+  graphCategory: 'strength' | 'calories'
+  tabs: React.ReactNode
   onShowWorkouts: () => void
 }) {
-  const [graphCategory, setGraphCategory] = useState<'strength' | 'calories'>(
-    'strength',
-  )
   const [strengthMetric, setStrengthMetric] =
     useState<StrengthMetric>('estimated_1rm')
   const [range, setRange] = useState<StrengthRange>('3m')
@@ -1058,20 +1102,7 @@ function StrengthGraphsView({
           </IconButton>
         }
       />
-      <SegmentedControl
-        label="Graph category"
-        onChange={(value) => {
-          if (value === 'calories') {
-            setCalorieStatus('loading')
-          }
-          setGraphCategory(value as 'strength' | 'calories')
-        }}
-        options={[
-          { label: 'Strength', value: 'strength' },
-          { label: 'Calories', value: 'calories' },
-        ]}
-        value={graphCategory}
-      />
+      {tabs}
       {graphCategory === 'calories' ? (
         <Card title="Calories">
           <SegmentedControl

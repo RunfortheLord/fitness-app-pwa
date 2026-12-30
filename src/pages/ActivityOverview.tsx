@@ -1,0 +1,274 @@
+import { useEffect, useState } from 'react'
+import { useLanguage } from '@components/languageContextValue'
+import {
+  Card,
+  LoadingState,
+  SegmentedControl,
+  StatusMessage,
+} from '@components/ui'
+import {
+  addLocalDays,
+  formatSelectedDateLabel,
+  type LocalDateString,
+} from '@domain/dates'
+import {
+  formatDistance,
+  formatDuration,
+  formatPace,
+} from '@domain/runFormatting'
+import { runRepository } from '@repositories/runRepository'
+import { workoutRepository } from '@repositories/workoutRepository'
+import type { DailyCalorieHistory } from '@services/calorieHistoryService'
+import type { Run } from '@shared-types/app'
+import './activity.css'
+
+async function loadActivity(end: LocalDateString) {
+  const start = addLocalDays(end, -27)
+  const [sessions, runs] = await Promise.all([
+    workoutRepository.listCompletedWorkoutHistoryStructures({ start, end }),
+    runRepository.listRecentCompletedRuns(Infinity),
+  ])
+  const days = Array.from({ length: 28 }, (_, i) => ({
+    date: addLocalDays(start, i),
+    workouts: 0,
+    runs: 0,
+    meters: 0,
+    seconds: 0,
+    sets: 0,
+  }))
+  const byDate = new Map(days.map((day) => [day.date, day]))
+  for (const { workout, setsByExercise } of sessions) {
+    const day = byDate.get(workout.localDate)
+    if (day) {
+      day.workouts++
+      day.seconds += workout.durationSeconds
+      day.sets += Object.values(setsByExercise)
+        .flat()
+        .filter((set) => set.completed).length
+    }
+  }
+  for (const run of runs) {
+    const day = byDate.get(run.localDate)
+    if (day) {
+      day.runs++
+      day.meters += run.distanceMeters
+      day.seconds += run.elapsedSeconds
+    }
+  }
+  return days
+}
+
+export function ActivityOverview({
+  end,
+  history,
+}: {
+  end: LocalDateString
+  history: DailyCalorieHistory[]
+}) {
+  const { language, t } = useLanguage()
+  const [days, setDays] = useState<Awaited<
+    ReturnType<typeof loadActivity>
+  > | null>()
+  useEffect(() => {
+    let current = true
+    void loadActivity(end).then(
+      (data) => {
+        if (current) setDays(data)
+      },
+      () => {
+        if (current) setDays(null)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [end])
+  if (days === null)
+    return (
+      <StatusMessage tone="warning">
+        {t('Activity could not load.')}
+      </StatusMessage>
+    )
+  if (!days) return <LoadingState label={t('Loading activity')} />
+  const week = days.slice(-7)
+  const logged = history.filter((item) => item.loggedCalories > 0)
+  const stats = [
+    [t('Workouts'), week.reduce((sum, d) => sum + d.workouts, 0)],
+    [t('Completed sets'), week.reduce((sum, d) => sum + d.sets, 0)],
+    [t('Runs'), week.reduce((sum, d) => sum + d.runs, 0)],
+    [
+      t('Run distance'),
+      formatDistance(week.reduce((sum, d) => sum + d.meters, 0)),
+    ],
+    [
+      t('Total time'),
+      formatDuration(week.reduce((sum, d) => sum + d.seconds, 0)),
+    ],
+    [
+      t('Avg. logged day'),
+      logged.length
+        ? Math.round(
+            logged.reduce((sum, d) => sum + d.loggedCalories, 0) /
+              logged.length,
+          ) + ' kcal'
+        : '—',
+    ],
+  ]
+  return (
+    <Card title={t('7-day recap')} className="activity-recap">
+      <small>
+        {formatSelectedDateLabel(week[0].date, language)} –{' '}
+        {formatSelectedDateLabel(end, language)}
+      </small>
+      <dl>
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="activity-key">
+        <strong>{t('28 days')}</strong>
+        <span data-kind="lift">{t('Workout')}</span>
+        <span data-kind="run">{t('Run')}</span>
+        <span data-kind="both">{t('Both')}</span>
+      </div>
+      <div
+        className="activity-days"
+        role="list"
+        aria-label={t('Activity by day')}
+      >
+        {days.map((d) => {
+          const label =
+            formatSelectedDateLabel(d.date, language) +
+            ' · ' +
+            d.workouts +
+            ' ' +
+            t('Workouts') +
+            ' · ' +
+            d.runs +
+            ' ' +
+            t('Runs')
+          return (
+            <span
+              key={d.date}
+              role="listitem"
+              aria-label={label}
+              title={label}
+              data-kind={
+                d.workouts
+                  ? d.runs
+                    ? 'both'
+                    : 'lift'
+                  : d.runs
+                    ? 'run'
+                    : 'none'
+              }
+            >
+              {Number(d.date.slice(-2))}
+            </span>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+export function RunningChart() {
+  const { language, t } = useLanguage()
+  const [runs, setRuns] = useState<Run[] | null>()
+  const [metric, setMetric] = useState('distance')
+  useEffect(() => {
+    let current = true
+    void runRepository.listRecentCompletedRuns(10).then(
+      (data) => {
+        if (current) setRuns(data)
+      },
+      () => {
+        if (current) setRuns(null)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [])
+  if (runs === null)
+    return (
+      <StatusMessage tone="warning">{t('Runs could not load.')}</StatusMessage>
+    )
+  if (!runs) return <LoadingState label={t('Loading runs')} />
+  return (
+    <Card title={t('Running')}>
+      {!runs.length ? (
+        <p>{t('Finish or log a run to see your progress.')}</p>
+      ) : (
+        <>
+          <SegmentedControl
+            label="Run metric"
+            options={[
+              { label: 'Distance', value: 'distance' },
+              { label: 'Pace', value: 'pace' },
+              { label: 'Duration', value: 'time' },
+            ]}
+            value={metric}
+            onChange={setMetric}
+          />
+          <p className="muted">
+            {t('Last 10 runs · newest first')}
+            {metric === 'pace' ? ' · ' + t('Shorter is faster') : null}
+          </p>
+          <RunBars
+            key={metric}
+            runs={runs}
+            metric={metric}
+            language={language}
+          />
+        </>
+      )}
+    </Card>
+  )
+}
+
+function RunBars({
+  runs,
+  metric,
+  language,
+}: {
+  runs: Run[]
+  metric: string
+  language: 'en' | 'es'
+}) {
+  const values = runs.map((run) =>
+    metric === 'distance'
+      ? run.distanceMeters
+      : metric === 'time'
+        ? run.elapsedSeconds
+        : run.averageMovingPaceSecondsPerMile,
+  )
+  const max = Math.max(1, ...values.map((value) => value ?? 0))
+  return (
+    <ol className="run-bars">
+      {runs.map((run, i) => {
+        const value = values[i]
+        return (
+          <li key={run.id}>
+            <span>{formatSelectedDateLabel(run.localDate, language)}</span>
+            <strong>
+              {value === null
+                ? '—'
+                : metric === 'distance'
+                  ? formatDistance(value)
+                  : metric === 'time'
+                    ? formatDuration(value)
+                    : formatPace(value)}
+            </strong>
+            <div aria-hidden="true">
+              <i style={{ width: ((value ?? 0) / max) * 100 + '%' }} />
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
