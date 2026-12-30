@@ -345,7 +345,7 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
               </strong>
             </summary>
             {expanded.includes(o.exerciseId) ? (
-              <Compare id={o.exerciseId} points={points} />
+              <Compare id={o.exerciseId} points={points} metric={metric} />
             ) : null}
           </details>
         ))}
@@ -355,16 +355,99 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
   )
 }
 
-function Compare({ id, points }: { id: string; points: StrengthGraphPoint[] }) {
+function Compare({
+  id,
+  points,
+  metric,
+}: {
+  id: string
+  points: StrengthGraphPoint[]
+  metric: StrengthMetric
+}) {
   const { t } = useLanguage()
   const unit = useWeightUnit()
   const rows = points.filter((p) => p.exerciseId === id)
-  const [a, setA] = useState(Math.max(0, rows.length - 2))
-  const [b, setB] = useState(rows.length - 1)
+  const value = (point: StrengthGraphPoint) =>
+    metric === 'volume' ? point.totalVolume : point.estimatedOneRepMax
+  // Keep every session available for manual selection, even high-rep days.
+  const eligible = rows
+    .map((_, index) => index)
+    .filter((index) => value(rows[index]) !== null)
+  const latest = eligible.at(-1) ?? rows.length - 1
+  const previous = eligible.at(-2)
+  const [a, setA] = useState(previous ?? Math.max(0, rows.length - 2))
+  const [b, setB] = useState(previous === undefined ? rows.length - 1 : latest)
   if (rows.length < 2)
-    return <p>{t('Log this exercise again to compare sessions.')}</p>
+    return (
+      <>
+        <p>
+          {metric === 'volume'
+            ? rows[0].completedSetCount +
+              (rows[0].completedSetCount === 1
+                ? ' working set'
+                : ' working sets')
+            : formatWeight(rows[0].weight, unit) +
+              ' × ' +
+              rows[0].repetitions +
+              ' reps'}
+        </p>
+        <p>{t('Log this exercise again to compare sessions.')}</p>
+      </>
+    )
+  const first = value(rows[a])
+  const second = value(rows[b])
+  const priorBest = eligible
+    .slice(0, -1)
+    .reduce(
+      (best, index) =>
+        (value(rows[index]) ?? 0) >= (value(rows[best]) ?? 0) ? index : best,
+      eligible[0],
+    )
+  function compareWith(index: number) {
+    setA(index)
+    setB(latest)
+  }
   return (
     <>
+      {previous !== undefined && eligible.length > 2 && (
+        <div className="review-shortcuts">
+          <small>
+            {latest === rows.length - 1
+              ? 'Compare latest with'
+              : 'Compare latest eligible session with'}
+          </small>
+          <div>
+            <button type="button" onClick={() => compareWith(previous)}>
+              Previous
+            </button>
+            <button type="button" onClick={() => compareWith(priorBest)}>
+              Prior best
+            </button>
+            <button type="button" onClick={() => compareWith(eligible[0])}>
+              First
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="review-range review-difference" role="status">
+        <span>
+          {metric === 'volume' ? 'Volume' : 'Estimated 1RM'} · #{a + 1} → #
+          {b + 1}
+        </span>
+        {first === null || second === null ? (
+          <small>Estimates require a set of 1–12 reps. Try Volume.</small>
+        ) : (
+          <Change
+            first={first}
+            last={second}
+            format={(amount) =>
+              metric === 'volume'
+                ? formatTotalVolume(amount, unit)
+                : formatEstimatedWeight(amount, unit)
+            }
+          />
+        )}
+      </div>
       <div className="review-pair">
         {[a, b].map((index, i) => {
           const point = rows[index]
@@ -388,7 +471,10 @@ function Compare({ id, points }: { id: string; points: StrengthGraphPoint[] }) {
                 </select>
               </label>
               <small>
-                {point.localDate} · {t('Recorded set')}
+                {point.localDate} · {point.completedSetCount}{' '}
+                {point.completedSetCount === 1 ? 'set' : 'sets'}
+                <br />
+                {t('Recorded set')}
               </small>
               <strong>
                 {formatWeight(point.weight, unit)} × {point.repetitions}

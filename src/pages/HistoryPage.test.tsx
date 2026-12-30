@@ -75,6 +75,52 @@ describe('HistoryPage', () => {
     expect(days[0]).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('compares against the prior best for the selected metric and handles high reps', async () => {
+    const user = userEvent.setup()
+    const repository = createWorkoutRepository(db)
+    const program = await seedProgram(db)
+    const active = await createProgramRepository(db).activateTemplate(
+      program.template.id,
+    )
+    for (const [localDate, weight, reps] of [
+      ['2026-06-16', 100, 1],
+      ['2026-06-17', 150, 1],
+      ['2026-06-18', 105, 2],
+      ['2026-06-19', 120, 1],
+      ['2026-06-20', 50, 15],
+    ] as const) {
+      await completeSeedWorkout(
+        repository,
+        active.cycle.id,
+        active.days[0].id,
+        { localDate, weight, reps },
+      )
+    }
+    renderHistory('/history?view=progress')
+    await screen.findByText('Month to date')
+    const click = async (name: string) =>
+      user.click(screen.getByRole('button', { name }))
+    await click('Records')
+    await user.click(screen.getByText('2026-06-17'))
+    const first = await screen.findByLabelText('First session')
+    expect(first).toHaveValue('2')
+    expect(screen.getByLabelText('Second session')).toHaveValue('3')
+    await click('Prior best')
+    expect(first).toHaveValue('1')
+    expect(screen.getByRole('status')).toHaveTextContent('−30 lb (-20%)')
+    await click('First')
+    expect(screen.getByRole('status')).toHaveTextContent('+20 lb (+20%)')
+    await click('Previous')
+    expect(first).toHaveValue('2')
+    await user.selectOptions(screen.getByLabelText('Second session'), '4')
+    expect(screen.getByRole('status')).toHaveTextContent('Try Volume')
+    await click('Volume')
+    await user.click(screen.getByText('2026-06-20'))
+    await click('Prior best')
+    expect(screen.getByLabelText('First session')).toHaveValue('2')
+    expect(screen.getByRole('status')).toHaveTextContent('+540 lb (+257.1%)')
+  })
+
   it('switches graph categories and compares distance, elapsed time and moving pace', async () => {
     const user = userEvent.setup()
     await createRunRepository(db).logManualRun({
@@ -1270,7 +1316,7 @@ async function completeSeedWorkout(
   activeCycleId: string,
   dayId: string,
   options: {
-    localDate?: typeof testLocalDate | '2026-06-17' | '2026-06-19'
+    localDate?: BodyweightEntry['localDate']
     reps?: number
     rir?: number
     weight?: number
