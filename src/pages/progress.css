@@ -218,3 +218,22 @@
 .review .muscle-comparison small {
   margin: 2px 0 0;
 }
+
+.calendar-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.calendar-macros dt {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.calendar-macros dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+}
+.review .calendar-open-day {
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
