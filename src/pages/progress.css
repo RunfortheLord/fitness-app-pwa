@@ -53,6 +53,29 @@
 .review details[open] > summary::before {
   content: '−';
 }
+.review-shortcuts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.review-shortcuts button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 6px 9px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+  font-weight: 600;
+}
+.review-difference {
+  margin: 12px 0;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  font-size: 13px;
+}
 .review-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
