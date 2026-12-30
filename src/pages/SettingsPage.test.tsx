@@ -124,6 +124,21 @@ function renderSettings(initialEntry = '/settings') {
 }
 
 describe('SettingsPage', () => {
+  it('finds backup by keyword and navigates without opening restore', async () => {
+    const user = userEvent.setup()
+    renderSettings()
+    const input = await screen.findByRole('searchbox', {
+      name: 'Search settings',
+    })
+    await user.type(input, 'cloud')
+    await user.click(screen.getByRole('button', { name: 'Cloud backup' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Cloud backup' }),
+    ).toBeInTheDocument()
+    expect(input).toHaveValue('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('does not mark an update seen merely by visiting Settings', async () => {
     markChangelogSeen('an-older-update')
     expect(hasUnseenChangelog()).toBe(true)

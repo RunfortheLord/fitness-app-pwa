@@ -544,12 +544,14 @@ describe('HomePage', () => {
     expect(await screen.findAllByText('188 lb')).not.toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: 'Next day' }))
+    await waitForDashboardReady()
 
     await user.click(screen.getByRole('button', { name: 'Log bodyweight' }))
     expect(await bodyweightInput()).toHaveValue('')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await user.click(screen.getByRole('button', { name: 'Previous day' }))
+    await waitForDashboardReady()
 
     await user.click(screen.getByRole('button', { name: 'Log bodyweight' }))
     expect(await bodyweightInput()).toHaveValue('188')

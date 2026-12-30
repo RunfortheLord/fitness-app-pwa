@@ -179,6 +179,67 @@ const spanishTranslations: Record<string, string> = {
   'Activity type': 'Tipo de actividad',
   'Export a ZIP for analysis. Only a JSON backup can restore the app from a file.':
     'Exporta un ZIP para analizar los datos. Solo una copia JSON permite restaurar la app desde un archivo.',
+  Progress: 'Progreso',
+  'Progress view': 'Vista de progreso',
+  'Loading progress': 'Cargando progreso',
+  'Progress could not load. Reopen this page to retry.':
+    'No se pudo cargar el progreso. Vuelve a abrir esta página.',
+  Records: 'Récords',
+  'First to latest': 'Del primer registro al último',
+  'Month to date': 'Mes en curso',
+  'Compared with last month through the same day or month end.':
+    'Comparación con el mes anterior hasta el mismo día o el fin de mes.',
+  Volume: 'Volumen',
+  'Open training': 'Abrir entrenamiento',
+  'Sets by muscle': 'Series por músculo',
+  'Last 7 days': 'Últimos 7 días',
+  'Complete a working set to see your breakdown.':
+    'Completa una serie efectiva para ver el desglose.',
+  'How sets count': 'Cómo se cuentan las series',
+  'Each completed set counts once for each primary muscle in your current library. Warm-ups and technique sets are excluded.':
+    'Cada serie cuenta una vez por cada músculo principal de tu biblioteca actual. Se excluyen las series de calentamiento y técnica.',
+  Unclassified: 'Sin clasificar',
+  'Average workout time': 'Duración media del entrenamiento',
+  'Four weeks ending today. Runs excluded.':
+    'Últimas cuatro semanas hasta hoy. No incluye carreras.',
+  'RIR, estimated 1RM and volume': 'RIR, 1RM estimado y volumen',
+  'RIR is reps in reserve. A set at 2 RIR means you could have done two more reps.':
+    'RIR son repeticiones en reserva. Con 2 RIR podrías haber hecho dos repeticiones más.',
+  'Estimated 1RM predicts a single lift from a weighted set of 1–12 reps. It is an estimate.':
+    'El 1RM estima el peso para una repetición a partir de una serie de 1 a 12 repeticiones con peso.',
+  'Volume adds weight × reps for eligible weighted sets. Records and volume exclude warm-ups, technique sets and deload workouts.':
+    'El volumen suma peso × repeticiones de series válidas. Los récords y el volumen excluyen calentamientos, series de técnica y entrenamientos de descarga.',
+  'Personal records': 'Récords personales',
+  'Record type': 'Tipo de récord',
+  'Estimated 1RM': '1RM estimado',
+  'Find an exercise': 'Buscar un ejercicio',
+  'Log a weighted workout to get started. For higher reps, try Volume.':
+    'Registra un entrenamiento con peso para empezar. Para más repeticiones, prueba Volumen.',
+  'No matching exercises': 'No hay ejercicios que coincidan',
+  'Log this exercise again to compare sessions.':
+    'Registra este ejercicio de nuevo para comparar sesiones.',
+  'First session': 'Primera sesión',
+  'Second session': 'Segunda sesión',
+  'Recorded set': 'Serie registrada',
+  'Nutrition calendar': 'Calendario de nutrición',
+  'at or below target': 'en el objetivo o por debajo',
+  'above target': 'por encima del objetivo',
+  'At or below target': 'En el objetivo o por debajo',
+  'Above target': 'Por encima del objetivo',
+  'No log': 'Sin registro',
+  Logged: 'Registrado',
+  'Open nutrition': 'Abrir nutrición',
+  'Bodyweight milestones': 'Progreso de peso corporal',
+  'Plan baseline': 'Peso inicial del plan',
+  'First entry': 'Primer registro',
+  Goal: 'Meta',
+  'Goal reached': 'Meta alcanzada',
+  'Next milestone': 'Próximo paso',
+  'Log your first weigh-in to track change.':
+    'Registra tu primer peso para ver el cambio.',
+  'Search settings': 'Buscar ajustes',
+  'No matches. Try backup, weight or timer.':
+    'Sin resultados. Prueba con copia, peso o temporizador.',
   'Calories remaining': 'Calorías restantes',
   'Home calorie range': 'Rango de calorías en Inicio',
   'Loading calorie history': 'Cargando historial de calorías',
