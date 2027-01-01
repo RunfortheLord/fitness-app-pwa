@@ -1,3 +1,10 @@
+import {
+  blocks,
+  searchStats,
+  projection,
+  recoverySignals,
+  durationEstimate,
+} from './trainingInsights'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -300,3 +307,62 @@ function set({
     restSecondsUsed: null,
   }
 }
+
+describe('training insights', () => {
+  const sessions = [100, 95, 90, 120].map((weight, i) =>
+    structure({
+      workoutId: String(i),
+      completedAt: '2026-06-' + [10, 15, 20, 25][i] + 'T12:00:00Z',
+      sets: [set({ id: String(i), weight, reps: 1 })],
+    }),
+  )
+  const points = createStrengthGraphPoints(sessions)
+  it('restricts totals to the matching lift and compares adjacent date windows', () => {
+    const matches = new Map(
+      sessions.map((s) => [s.workout.id, ['Bench press']]),
+    )
+    matches.set('3', ['Other'])
+    const r = searchStats(sessions, matches, '2026-06-25', 7)
+    expect(r.current).toMatchObject({ sets: 1, volume: 90, reps: 1, load: 90 })
+    expect(r.previous?.volume).toBe(95)
+  })
+  it('does not project sparse, stale or declining estimates', () => {
+    expect(projection(points.slice(0, 3), 200, '2026-06-20')?.date).toBeNull()
+    expect(projection(points, 140, '2026-06-25')?.date).toBe('2026-07-10')
+    expect(projection(points, 140, '2026-08-25')?.date).toBeNull()
+    expect(
+      createStrengthGraphModel(points, 'lb', 'estimated_1rm', 200),
+    ).toMatchObject({ maxValue: 120 })
+    const model = createStrengthGraphModel(points, 'lb', 'estimated_1rm', 200)
+    if (model.status === 'empty') throw Error()
+    expect(model.chartMax).toBeGreaterThan(200)
+  })
+  it('requires repeated effort signals and respects deloads and machine changes', () => {
+    const rows = structuredClone(sessions.slice(0, 3))
+    const check = () =>
+      recoverySignals(rows, createStrengthGraphPoints(rows), '2026-06-20')
+    expect(check()).toHaveLength(0)
+    for (const row of rows) row.setsByExercise[row.exercises[0].id][0].rir = 1
+    expect(check()).toHaveLength(1)
+    rows[1].exercises[0].machineLabel = 'B'
+    expect(check()).toHaveLength(0)
+    rows[1].exercises[0].machineLabel = ''
+    rows[1].workout.isDeload = true
+    expect(check()).toHaveLength(0)
+  })
+  it('keeps cycles distinct and excludes unnumbered weeks', () => {
+    const rows = structuredClone(sessions)
+    rows[0].workout.sourceActiveCycleId = 'other'
+    rows[1].workout.programWeekNumber = 2
+    expect(blocks(rows, false)).toHaveLength(2)
+    expect(blocks(rows, true)[0].items).toHaveLength(1)
+  })
+  it('omits final rest, filters outliers and blends recent pace', () => {
+    expect(durationEstimate([], [])).toBeNull()
+    expect(durationEstimate([90, 150], [])).toEqual({ sample: 0, seconds: 180 })
+    expect(durationEstimate([90, 150], [0, 60, 90, 100, 5000])).toEqual({
+      sample: 3,
+      seconds: 180,
+    })
+  })
+})

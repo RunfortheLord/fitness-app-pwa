@@ -48,6 +48,30 @@ describe('backupService', () => {
     await destroyTestDatabase(database)
   })
 
+  it('round trips machine-specific strength goals and rejects invalid loads', async () => {
+    const repo = createSettingsRepository(database)
+    const service = createBackupService(database)
+    const goal = { targetLb: 225, due: testLocalDate } as const
+    await repo.setStrengthGoal('bench', goal)
+    await repo.setStrengthGoal('bench B', { targetLb: 100, due: null })
+    const manual = await service.createJsonBackup()
+    const cloud = await service.createCloudBackup()
+    const parsed = validateCloudSnapshot(cloud.backup, cloud.filename)
+    if (!parsed.ok) throw Error('Invalid cloud backup')
+    await repo.setStrengthGoal('bench', null)
+    expect((await repo.getSettings())?.strengthGoals).toHaveLength(1)
+    await service.restoreReplace(parsed.backup)
+    expect((await repo.getSettings())?.strengthGoals).toContainEqual({
+      ...goal,
+      exerciseId: 'bench',
+    })
+    expect(validateBackup(manual.backup, manual.filename).ok).toBe(true)
+    manual.backup.data.userSettings[0].strengthGoals = [
+      { ...goal, exerciseId: 'bench', targetLb: -1 },
+    ]
+    expect(validateBackup(manual.backup, manual.filename).ok).toBe(false)
+  })
+
   it('creates deterministic full-fidelity JSON backup metadata and table coverage', async () => {
     const food = await seedFood(database)
     await seedProgram(database)
