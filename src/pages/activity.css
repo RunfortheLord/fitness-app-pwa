@@ -1,5 +1,5 @@
 .macro-meter,
-.run-bars li div {
+.run-track {
   display: block;
   height: 5px;
   border-radius: 5px;
@@ -98,15 +98,42 @@
   padding: 0;
   list-style: none;
 }
-.run-bars li {
+.run-type-filter,
+.run-bars dl {
   display: grid;
   grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+.run-bars dd {
+  text-align: right;
+  margin: 0;
+}
+.run-bars summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
   margin-top: 14px;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.run-bars li div {
+.run-bars summary::-webkit-details-marker {
+  display: none;
+}
+.run-bars summary::after {
+  content: '+';
+  grid-column: 3;
+  grid-row: 1;
+  color: var(--color-accent);
+}
+.run-bars details[open] summary::after {
+  content: '−';
+}
+.run-track {
   grid-column: 1/-1;
   height: 8px;
 }

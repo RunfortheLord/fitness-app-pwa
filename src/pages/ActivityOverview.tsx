@@ -228,13 +228,20 @@ export function ActivityOverview({
   )
 }
 
+const runTypes = {
+  gps: 'Outdoor GPS',
+  treadmill: 'Treadmill',
+  manual: 'Manual',
+}
+
 export function RunningChart() {
   const { language, t } = useLanguage()
   const [runs, setRuns] = useState<Run[] | null>()
+  const [mode, setMode] = useState('all')
   const [metric, setMetric] = useState('distance')
   useEffect(() => {
     let current = true
-    void runRepository.listRecentCompletedRuns(10).then(
+    void runRepository.listRecentCompletedRuns(Infinity).then(
       (data) => {
         if (current) setRuns(data)
       },
@@ -251,6 +258,9 @@ export function RunningChart() {
       <StatusMessage tone="warning">{t('Runs could not load.')}</StatusMessage>
     )
   if (!runs) return <LoadingState label={t('Loading runs')} />
+  const recent = runs
+    .filter((run) => mode === 'all' || (run.trackingMode ?? 'gps') === mode)
+    .slice(0, 10)
   return (
     <Card title={t('Running')}>
       {!runs.length ? (
@@ -267,16 +277,39 @@ export function RunningChart() {
             value={metric}
             onChange={setMetric}
           />
-          <p className="muted">
-            {t('Last 10 runs · newest first')}
-            {metric === 'pace' ? ' · ' + t('Shorter is faster') : null}
-          </p>
-          <RunBars
-            key={metric}
-            runs={runs}
-            metric={metric}
-            language={language}
-          />
+          <label className="run-type-filter">
+            Run type
+            <select
+              value={mode}
+              onChange={(event) => setMode(event.target.value)}
+            >
+              <option value="all">All runs</option>
+              {Object.entries(runTypes).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {recent.length ? (
+            <>
+              <p className="muted">
+                Latest {recent.length} {recent.length === 1 ? 'run' : 'runs'} ·
+                Tap for details
+                {metric === 'pace' ? ' · ' + t('Shorter is faster') : null}
+              </p>
+              <RunBars
+                key={mode}
+                runs={recent}
+                metric={metric}
+                language={language}
+              />
+            </>
+          ) : (
+            <p role="status">
+              No runs of this type yet. Choose All runs to see your history.
+            </p>
+          )}
         </>
       )}
     </Card>
@@ -306,19 +339,36 @@ function RunBars({
         const value = values[i]
         return (
           <li key={run.id}>
-            <span>{formatSelectedDateLabel(run.localDate, language)}</span>
-            <strong>
-              {value === null
-                ? '—'
-                : metric === 'distance'
-                  ? formatDistance(value)
-                  : metric === 'time'
-                    ? formatDuration(value)
-                    : formatPace(value)}
-            </strong>
-            <div aria-hidden="true">
-              <i style={{ width: ((value ?? 0) / max) * 100 + '%' }} />
-            </div>
+            <details>
+              <summary>
+                <span>{formatSelectedDateLabel(run.localDate, language)}</span>
+                <strong>
+                  {value === null
+                    ? '—'
+                    : metric === 'distance'
+                      ? formatDistance(value)
+                      : metric === 'time'
+                        ? formatDuration(value)
+                        : formatPace(value)}
+                </strong>
+                <span className="run-track" aria-hidden="true">
+                  <i style={{ width: ((value ?? 0) / max) * 100 + '%' }} />
+                </span>
+              </summary>
+              <strong>
+                {runTypes[run.trackingMode ?? 'gps']} · {run.localDate}
+              </strong>
+              <dl>
+                <dt>Distance</dt>
+                <dd>{formatDistance(run.distanceMeters)}</dd>
+                <dt>Elapsed</dt>
+                <dd>{formatDuration(run.elapsedSeconds)}</dd>
+                <dt>Moving</dt>
+                <dd>{formatDuration(run.movingSeconds)}</dd>
+                <dt>Moving pace</dt>
+                <dd>{formatPace(run.averageMovingPaceSecondsPerMile)}</dd>
+              </dl>
+            </details>
           </li>
         )
       })}

@@ -177,13 +177,51 @@ describe('HistoryPage', () => {
     })
     renderHistory('/history?view=graphs')
     await user.click(await screen.findByRole('button', { name: 'Running' }))
-    expect(await screen.findByText('1.00 mi')).toBeInTheDocument()
+    expect(
+      await screen.findByText('1.00 mi', { selector: 'summary strong' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Duration' }))
-    expect(screen.getByText('10:00')).toBeInTheDocument()
+    expect(
+      screen.getByText('10:00', { selector: 'summary strong' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Pace' }))
-    expect(screen.getByText('10:00/mi')).toBeInTheDocument()
+    expect(
+      screen.getByText('10:00/mi', { selector: 'summary strong' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Body Weight' }))
     expect(await screen.findByText('No bodyweight data')).toBeInTheDocument()
+  })
+
+  it('filters before limiting to ten runs and expands a run without losing its metric', async () => {
+    const user = userEvent.setup()
+    const repository = createRunRepository(db)
+    for (let i = 0; i < 11; i++) {
+      await repository.logManualRun({
+        localDate: addLocalDays('2026-06-01', i),
+        distanceMeters: 1609.344,
+        elapsedSeconds: i === 0 ? 720 : 600,
+        trackingMode: i === 0 ? 'treadmill' : 'manual',
+      })
+    }
+    renderHistory('/history?view=graphs')
+    await user.click(await screen.findByRole('button', { name: 'Running' }))
+    const filter = await screen.findByRole('combobox', { name: 'Run type' })
+    expect(
+      screen.getAllByText('1.00 mi', { selector: 'summary strong' }),
+    ).toHaveLength(10)
+    await user.click(screen.getByRole('button', { name: 'Pace' }))
+    await user.selectOptions(filter, 'treadmill')
+    const summary = screen.getByText('12:00/mi', { selector: 'summary strong' })
+    await user.click(summary)
+    expect(screen.getByText('Treadmill · 2026-06-01')).toBeVisible()
+    expect(screen.getByText('Moving pace')).toBeVisible()
+    await user.selectOptions(filter, 'gps')
+    expect(screen.getByText(/No runs of this type/)).toBeVisible()
+    expect(summary).not.toBeInTheDocument()
+    await user.selectOptions(filter, 'all')
+    expect(
+      screen.getAllByText('10:00/mi', { selector: 'summary strong' }),
+    ).toHaveLength(10)
   })
   it('shows a clear empty state', async () => {
     renderHistory()
