@@ -1,5 +1,10 @@
-import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, useEffect, useContext } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { DashboardContext } from '@components/dashboardContextValue'
+import {
+  nutritionSummaryService,
+  type DailyNutritionSummary,
+} from '@services/nutritionSummaryService'
 import {
   Card,
   LoadingState,
@@ -541,8 +546,50 @@ function Compare({
   )
 }
 
+function DayMacros({ date }: { date: LocalDateString }) {
+  const [summary, setSummary] = useState<DailyNutritionSummary | null>()
+  useEffect(() => {
+    let active = true
+    void nutritionSummaryService.getDailySummary(date).then(
+      (result) => {
+        if (active) setSummary(result)
+      },
+      () => {
+        if (active) setSummary(null)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [date])
+  if (summary === undefined) return <small>Loading macros…</small>
+  if (summary === null)
+    return (
+      <small>Macros unavailable. Open the daily log to check this date.</small>
+    )
+  const { totals } = summary
+  return (
+    <dl className="calendar-macros" aria-label="Logged macros">
+      {(
+        [
+          ['Protein', totals.proteinGrams],
+          ['Carbs', totals.carbohydrateGrams],
+          ['Fat', totals.fatGrams],
+        ] as const
+      ).map(([name, grams]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{Math.round(grams * 10) / 10} g</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 function Nutrition({ data }: { data: Review }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const dashboard = useContext(DashboardContext)
+  const navigate = useNavigate()
   const { food, goal, weights } = data
   const unit = useWeightUnit()
   const [selected, setSelected] = useState(food.length - 1)
@@ -599,9 +646,22 @@ function Nutrition({ data }: { data: Review }) {
               : t('Target not set')}
           </p>
         ) : null}
-        <Link to="/nutrition?tab=day" className="review-link">
-          {t('Open nutrition')}
-        </Link>
+        {entry && entry.loggedCalories > 0 ? (
+          <DayMacros key={entry.localDate} date={entry.localDate} />
+        ) : null}
+        {entry && (
+          <button
+            type="button"
+            className="review-link calendar-open-day"
+            onClick={() => {
+              dashboard?.setSelectedDate(entry.localDate)
+              void navigate('/nutrition?tab=day')
+            }}
+          >
+            Open nutrition ·{' '}
+            {formatSelectedDateLabel(entry.localDate, language)}
+          </button>
+        )}
       </Card>
       <Card title="Bodyweight milestones">
         {last && start ? (

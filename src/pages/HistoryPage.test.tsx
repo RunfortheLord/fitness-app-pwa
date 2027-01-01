@@ -14,7 +14,8 @@ import { settingsRepository } from '@repositories/settingsRepository'
 import { createWorkoutRepository } from '@repositories/workoutRepository'
 import { initializeAppData } from '@services/appInitializationService'
 import { clearCachedHistoryPageData } from '@pages/historyPageCache'
-import { seedProgram, testLocalDate } from '@test/seedFactories'
+import { addLocalDays, formatLocalDate } from '@domain/dates'
+import { seedFood, seedProgram, testLocalDate } from '@test/seedFactories'
 import type { BodyweightEntry } from '@shared-types/app'
 import { HistoryPage } from './HistoryPage'
 
@@ -140,6 +141,30 @@ describe('HistoryPage', () => {
     await click('Prior best')
     expect(screen.getByLabelText('First session')).toHaveValue('2')
     expect(screen.getByRole('status')).toHaveTextContent('+540 lb (+257.1%)')
+  })
+
+  it('shows macros for the selected calendar day and clears them for an empty day', async () => {
+    const user = userEvent.setup()
+    const today = formatLocalDate(new Date())
+    const yesterday = addLocalDays(today, -1)
+    const rice = await seedFood(db)
+    await createFoodRepository(db).logFood({
+      foodId: rice.id,
+      localDate: yesterday,
+      servingMultiplier: 1.5,
+    })
+    renderHistory('/history?view=progress')
+    await screen.findByText('Month to date')
+    await user.click(screen.getByRole('button', { name: 'Nutrition' }))
+    await user.click(
+      screen.getByRole('button', { name: new RegExp(yesterday) }),
+    )
+    const macros = await screen.findByLabelText('Logged macros')
+    expect(macros).toHaveTextContent('Protein6 g')
+    expect(macros).toHaveTextContent('Carbs67.5 g')
+    expect(macros).toHaveTextContent('Fat1.5 g')
+    await user.click(screen.getByRole('button', { name: new RegExp(today) }))
+    expect(macros).not.toBeInTheDocument()
   })
 
   it('switches graph categories and compares distance, elapsed time and moving pace', async () => {
