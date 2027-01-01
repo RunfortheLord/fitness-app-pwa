@@ -1794,6 +1794,13 @@ function BodyweightChart({
     )
   }
 
+  const index = model.entries.findIndex(
+    (entry) => entry.id === selectedEntry?.id,
+  )
+  function selectMeasurement(entry: BodyweightEntry) {
+    onSelect(entry)
+    setTooltipId(entry.id)
+  }
   const measurementPath = model.points
     .map(
       (point, index) =>
@@ -1901,10 +1908,8 @@ function BodyweightChart({
             )}`}
             className="bodyweight-point-button"
             key={point.entry.id}
-            onClick={() => {
-              onSelect(point.entry)
-              setTooltipId(point.entry.id)
-            }}
+            aria-pressed={point.entry.id === selectedEntry?.id}
+            onClick={() => selectMeasurement(point.entry)}
             style={{
               left: `${projectChartX(point.x)}%`,
               top: `${projectChartY(point.y)}%`,
@@ -1944,8 +1949,38 @@ function BodyweightChart({
           )}
         </StatusMessage>
       ) : null}
+      {model.entries.length > 1 && index >= 0 ? (
+        <div
+          className="weight-navigation"
+          role="group"
+          aria-label="Browse weigh-ins"
+        >
+          <SecondaryButton
+            type="button"
+            aria-label="Older weigh-in"
+            disabled={index === 0}
+            onClick={() => selectMeasurement(model.entries[index - 1])}
+          >
+            Older
+          </SecondaryButton>
+          <span>
+            {index + 1} of {model.entries.length}
+          </span>
+          <SecondaryButton
+            type="button"
+            aria-label="Newer weigh-in"
+            disabled={index === model.entries.length - 1}
+            onClick={() => selectMeasurement(model.entries[index + 1])}
+          >
+            Newer
+          </SecondaryButton>
+        </div>
+      ) : null}
       {selectedEntry ? (
-        <dl className="history-detail-list bodyweight-detail">
+        <dl
+          aria-live="polite"
+          className="history-detail-list bodyweight-detail"
+        >
           <div>
             <dt>{t('Selected')}</dt>
             <dd>
