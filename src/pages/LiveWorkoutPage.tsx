@@ -1,3 +1,4 @@
+import { LiveEstimate } from '@features/training/DurationEstimate'
 import {
   Check,
   Clock,
@@ -1070,6 +1071,11 @@ function LiveWorkoutPageContent() {
       </div>
       {error ? <ValidationMessage message={error} /> : null}
 
+      <LiveEstimate
+        workout={state.workout}
+        exercises={state.exercises}
+        setsByExercise={state.setsByExercise}
+      />
       {state.exercises.length > 1 ? (
         <section
           aria-label={t('Exercises')}

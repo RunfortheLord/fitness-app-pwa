@@ -2773,6 +2773,33 @@ export function createWorkoutRepository(
       )
     },
 
+    async dayPace(dayId: string) {
+      return database.transaction(
+        'r',
+        [database.workoutHistoryEntries, database.workoutHistorySets],
+        async () => {
+          const sessions = await database.workoutHistoryEntries
+            .orderBy('completedAt')
+            .reverse()
+            .filter(
+              (w) =>
+                w.sourceDayId === dayId && !w.isDeload && w.durationSeconds > 0,
+            )
+            .limit(5)
+            .toArray()
+          return Promise.all(
+            sessions.map(async (w) => {
+              const count = await database.workoutHistorySets
+                .where('workoutId')
+                .equals(w.id)
+                .filter((s) => s.completed)
+                .count()
+              return count ? w.durationSeconds / count : 0
+            }),
+          )
+        },
+      )
+    },
     async strengthHistory() {
       return database.transaction(
         'r',

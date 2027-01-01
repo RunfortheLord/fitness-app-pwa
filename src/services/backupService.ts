@@ -273,6 +273,15 @@ const nutritionGoalSchema = z.object({
   updatedAt: isoTimestampSchema,
 })
 const userSettingsSchema = z.object({
+  strengthGoals: z
+    .array(
+      z.object({
+        exerciseId: z.string().min(1),
+        targetLb: z.number().finite().positive(),
+        due: localDateSchema.nullable(),
+      }),
+    )
+    .optional(),
   id: z.literal('settings'),
   language: appLanguageSchema.optional().default('en'),
   weightUnit: weightUnitSchema,

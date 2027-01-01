@@ -1,3 +1,4 @@
+import { DayEstimate } from './DurationEstimate'
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -133,6 +134,7 @@ export function WorkoutDayDetailPage({
           {selectedDay.cycle.name} stays on this day until you choose another
           one.
         </p>
+        <DayEstimate key={selectedDay.day.id} day={selectedDay} />
         {selectedDay.day.notes ? (
           <p className="muted">{selectedDay.day.notes}</p>
         ) : null}
