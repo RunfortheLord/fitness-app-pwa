@@ -1,6 +1,7 @@
 import { db, type TrainingLogDatabase } from '@db/database'
 import { createId } from '@domain/ids'
 import type {
+  StrengthGoal,
   NutritionGoal,
   NutritionTarget,
   NutritionTargetValues,
@@ -27,6 +28,10 @@ export type SettingsRepository = {
   ensureSettings(): Promise<UserSettings>
   getSettings(): Promise<UserSettings | undefined>
   saveNutritionTargets(targets: NutritionTargetValues): Promise<NutritionTarget>
+  setStrengthGoal(
+    exerciseId: string,
+    goal: Omit<StrengthGoal, 'exerciseId'> | null,
+  ): Promise<void>
   getNutritionGoal(): Promise<NutritionGoal | null>
   saveNutritionGoal(goal: NutritionGoalInput): Promise<NutritionGoal>
   getUsdaApiKeySettings(): Promise<ApiKeyIntegrationSettings | undefined>
@@ -207,6 +212,25 @@ export function createSettingsRepository(
       return target
     },
 
+    async setStrengthGoal(exerciseId, goal) {
+      if (
+        !exerciseId ||
+        (goal && (!Number.isFinite(goal.targetLb) || goal.targetLb <= 0))
+      )
+        throw new Error('Invalid strength goal')
+      await database.transaction('rw', database.userSettings, async () => {
+        const settings = await ensureSettings()
+        const strengthGoals = (settings.strengthGoals ?? []).filter(
+          (g) => g.exerciseId !== exerciseId,
+        )
+        if (goal) strengthGoals.push({ ...goal, exerciseId })
+        await database.userSettings.put({
+          ...settings,
+          strengthGoals,
+          updatedAt: new Date().toISOString(),
+        })
+      })
+    },
     async getNutritionGoal() {
       const settings = await database.userSettings.get('settings')
       return settings?.nutritionGoal ?? null

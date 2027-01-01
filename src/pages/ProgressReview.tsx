@@ -1,3 +1,5 @@
+import { LiftGoal, TrainingReports } from './TrainingInsights'
+import { qualifiesForWorkoutHistory } from '@domain/historyDisplay'
 import { useState, useEffect, useContext } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { DashboardContext } from '@components/dashboardContextValue'
@@ -54,6 +56,11 @@ async function readReview(today: LocalDateString) {
       calorieHistoryService.getHistory(today, '1m', { syncToCloud: false }),
     ])
   return {
+    sessions: structures.filter(
+      (s) => s.workout.localDate <= today && qualifiesForWorkoutHistory(s),
+    ),
+    today,
+    runs,
     ...reviewTraining(today, structures, runs, library, settings),
     goal: settings?.nutritionGoal,
     weights: sortBodyweightEntries(weights.filter((w) => w.localDate <= today)),
@@ -182,6 +189,7 @@ function Training({ data }: { data: Review }) {
   const max = Math.max(1, ...weeks.map((w) => w.average ?? 0))
   return (
     <>
+      <TrainingReports data={data} />
       <Card title="Month to date">
         <p className="muted">
           {t('Compared with last month through the same day or month end.')}
@@ -385,6 +393,9 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
             </summary>
             {expanded.includes(o.exerciseId) ? (
               <>
+                {metric === 'estimated_1rm' ? (
+                  <LiftGoal id={o.exerciseId} points={points} />
+                ) : null}
                 <Compare id={o.exerciseId} points={points} metric={metric} />
                 <Link
                   className="review-link"

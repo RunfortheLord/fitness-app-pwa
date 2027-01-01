@@ -89,7 +89,13 @@ export type NutritionTarget = {
   updatedAt: IsoTimestamp
 }
 
+export type StrengthGoal = {
+  exerciseId: string
+  targetLb: number
+  due: LocalDateString | null
+}
 export type UserSettings = {
+  strengthGoals?: StrengthGoal[]
   id: 'settings'
   language?: AppLanguage
   weightUnit: WeightUnit
