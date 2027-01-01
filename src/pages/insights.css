@@ -1,0 +1,86 @@
+.insight {
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.insight summary {
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 650;
+  padding: 11px 0;
+}
+.insight summary::marker {
+  color: var(--color-accent);
+}
+.insight details + details {
+  border-top: 1px solid var(--color-border);
+}
+.insight p,
+.insight small {
+  display: block;
+  line-height: 1.5;
+  font-size: 13px;
+  margin: 8px 0;
+  color: var(--color-muted);
+}
+.insight select,
+.insight input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font-size: 16px;
+  min-height: 44px;
+  margin: 6px 0;
+}
+.insight label {
+  display: block;
+  min-width: 0;
+  font-size: 14px;
+}
+.insight progress {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  accent-color: var(--color-accent);
+}
+.insight dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 0;
+}
+.insight dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.insight table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.insight th,
+.insight td {
+  text-align: right;
+  vertical-align: top;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--color-border);
+}
+.insight th:first-child {
+  width: 39%;
+  text-align: left;
+}
+.insight thead th {
+  color: var(--color-muted);
+}
+.insight td:last-child {
+  color: var(--color-accent);
+  font-weight: 650;
+}

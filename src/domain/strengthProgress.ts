@@ -263,6 +263,7 @@ export function createStrengthGraphModel(
   points: StrengthGraphPoint[],
   unit: WeightUnit = 'lb',
   metric: StrengthMetric = 'estimated_1rm',
+  targetLb?: number,
 ): StrengthGraphModel {
   const sorted = sortStrengthPoints(points).filter(
     (point) => strengthPointValue(point, metric) !== null,
@@ -279,8 +280,11 @@ export function createStrengthGraphModel(
   const timeSpread = Math.max(1, lastTime - firstTime)
   const yPadding =
     valueSpread === 0 ? Math.max(1, maxValue * 0.05) : valueSpread * 0.12
-  const chartMin = Math.max(0, minValue - yPadding)
-  const chartMax = maxValue + yPadding
+  const chartMin = Math.max(
+    0,
+    Math.min(minValue, targetLb ?? minValue) - yPadding,
+  )
+  const chartMax = Math.max(maxValue, targetLb ?? maxValue) + yPadding
   const chartSpread = Math.max(1, chartMax - chartMin)
   const latest = sorted.at(-1) ?? sorted[0]
   const allTimeBest = [...sorted].sort(

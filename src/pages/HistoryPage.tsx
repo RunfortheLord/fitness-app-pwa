@@ -1,4 +1,6 @@
 import { ProgressReview, GraphChange } from './ProgressReview'
+import { useLiftGoal } from '@hooks/useLiftGoal'
+import { HistoryStats } from './TrainingInsights'
 import { RunningChart } from './ActivityOverview'
 import {
   ArrowLeft,
@@ -539,6 +541,7 @@ export function HistoryPage() {
   const showPrograms = historySortMode === 'program' && !selectedProgram
   const query = historyQuery.trim().toLowerCase().replaceAll(',', '')
   const words = query.split(/\s+/)
+  const matchedLabels = new Map<string, string[]>()
   const matchedExercises = new Map<string, string>()
   const exerciseLabels = state.exerciseLabels
   function matches(name: string, date: string, workoutId?: string) {
@@ -557,6 +560,7 @@ export function HistoryPage() {
         )
       })
       if (hits?.length) {
+        matchedLabels.set(workoutId, hits)
         matchedExercises.set(workoutId, hits.join(' • '))
         return true
       }
@@ -733,6 +737,15 @@ export function HistoryPage() {
                 </div>
               )}
             </div>
+            {query && workouts.length > 0 ? (
+              <HistoryStats
+                matches={
+                  new Map(
+                    workouts.map((w) => [w.id, matchedLabels.get(w.id) ?? []]),
+                  )
+                }
+              />
+            ) : null}
             <div className="history-list history-card-list">
               {showPrograms
                 ? programGroups.map((group) => (
@@ -1206,10 +1219,16 @@ function StrengthGraphsView({
     range,
     today,
   })
+  const goal = useLiftGoal(selectedMachine)
+  const targetLb =
+    strengthMetric === 'estimated_1rm' && selectedMachine !== 'all'
+      ? goal?.targetLb
+      : undefined
   const model = createStrengthGraphModel(
     rangedPoints,
     weightUnit,
     strengthMetric,
+    targetLb,
   )
   const selectedPoint =
     model.status === 'empty'
@@ -1352,6 +1371,12 @@ function StrengthGraphsView({
                 options={strengthRangeOptions}
                 value={range}
               />
+              {targetLb ? (
+                <small>
+                  Dashed line · Goal{' '}
+                  {formatEstimatedWeight(targetLb, weightUnit)}
+                </small>
+              ) : null}
               <GraphChange points={model.points} metric={strengthMetric} />
               {strengthMetric === 'estimated_1rm' && !personalRecord ? (
                 <EmptyState
@@ -1360,6 +1385,7 @@ function StrengthGraphsView({
                 />
               ) : (
                 <StrengthChart
+                  targetLb={targetLb}
                   model={model}
                   onSelect={(point) =>
                     setSelectedPointId((current) =>
@@ -1487,10 +1513,12 @@ function StrengthExercisePicker({
 }
 
 function StrengthChart({
+  targetLb,
   model,
   onSelect,
   selectedPoint,
 }: {
+  targetLb?: number
   model: ReturnType<typeof createStrengthGraphModel>
   onSelect: (point: StrengthGraphPoint) => void
   selectedPoint: StrengthGraphPoint | null
@@ -1511,6 +1539,14 @@ function StrengthChart({
     )
   }
 
+  const goalY = targetLb
+    ? projectChartY(
+        100 -
+          ((targetLb - model.chartMin) /
+            Math.max(1, model.chartMax - model.chartMin)) *
+            100,
+      )
+    : null
   const isVolume = model.metric === 'volume'
   const path = model.points
     .map(
@@ -1562,6 +1598,20 @@ function StrengthChart({
             y1={CHART_BASELINE_Y}
             y2={CHART_BASELINE_Y}
           />
+          {goalY !== null ? (
+            <line
+              x1={projectChartX(0)}
+              x2={projectChartX(100)}
+              y1={goalY}
+              y2={goalY}
+              style={{
+                stroke: 'var(--color-accent)',
+                strokeDasharray: '4 3',
+                strokeWidth: 2,
+                vectorEffect: 'non-scaling-stroke',
+              }}
+            />
+          ) : null}
           {model.status === 'ready' ? <path d={path} /> : null}
           {model.points.map((point) => (
             <circle
