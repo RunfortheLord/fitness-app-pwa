@@ -396,6 +396,21 @@ describe('HistoryPage', () => {
 
     await user.click(screen.getByRole('button', { name: '2026-05-28 215 lb' }))
     expect(screen.getAllByText('215 lb').length).toBeGreaterThan(0)
+    const older = screen.getByRole('button', { name: 'Older weigh-in' })
+    const newer = screen.getByRole('button', { name: 'Newer weigh-in' })
+    expect(newer).toBeDisabled()
+    await user.click(older)
+    expect(
+      screen.getByRole('button', { name: '2026-05-28 207 lb' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('35 of 36')).toBeVisible()
+    await user.click(newer)
+    expect(newer).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '2025-12-01 200 lb' }))
+    expect(older).toBeDisabled()
+    expect(screen.getByText('1 of 36')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '3M' }))
+    expect(screen.queryByText('1 of 36')).not.toBeInTheDocument()
     await expect(db.bodyweightEntries.count()).resolves.toBe(36)
   })
 
