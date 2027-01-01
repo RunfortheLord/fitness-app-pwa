@@ -5606,6 +5606,18 @@ body.keyboard-input-open .bottom-nav {
   color: var(--color-muted);
 }
 
+.weight-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.weight-navigation .button {
+  min-width: 0;
+  padding-inline: 4px;
+}
 .bodyweight-chart-panel {
   display: grid;
   gap: var(--space-3);
