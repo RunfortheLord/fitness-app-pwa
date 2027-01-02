@@ -1,5 +1,6 @@
 import { useLiftGoal } from '@hooks/useLiftGoal'
-import { useState, useEffect } from 'react'
+import { differenceInCalendarDays } from 'date-fns'
+import { useState, useEffect, useRef } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { SecondaryButton } from '@components/ui'
 import { useWeightUnit } from '@hooks/useWeightUnit'
@@ -8,6 +9,7 @@ import { workoutRepository } from '@repositories/workoutRepository'
 import { programRepository } from '@repositories/programRepository'
 import {
   formatLocalDate,
+  parseLocalDate,
   addLocalDays,
   type LocalDateString,
 } from '@domain/dates'
@@ -44,8 +46,13 @@ export function LiftGoal({
   points: StrengthGraphPoint[]
 }) {
   const unit = useWeightUnit()
-  const goal = useLiftGoal(id)
   const today = formatLocalDate(new Date())
+  const goal = useLiftGoal(id)
+  const dueInput = useRef<HTMLInputElement>(null)
+  const until = goal?.due
+    ? differenceInCalendarDays(parseLocalDate(goal.due), parseLocalDate(today))
+    : null
+
   const [editing, edit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
@@ -79,8 +86,8 @@ export function LiftGoal({
     }
   }
   return (
-    <div className="insight">
-      {goal && progress ? (
+    <div className="insight strength-goal">
+      {goal && progress && !editing ? (
         <>
           <strong>Estimated max goal · {weight(goal.targetLb)}</strong>
           <progress
@@ -90,24 +97,40 @@ export function LiftGoal({
           />
           <p>
             {weight(progress.latest)} ·{' '}
-            {Math.floor((progress.latest / goal.targetLb) * 100)}% ·{' '}
+            {Math.floor((progress.latest / goal.targetLb) * 1000) / 10}% ·{' '}
             {progress.remaining > 0
               ? weight(progress.remaining) + ' remaining'
               : 'Estimate reached'}
           </p>
-          {goal.due ? <small>Target date · {goal.due}</small> : null}
+          {goal.due && until !== null ? (
+            <small>
+              Target date · {goal.due}
+              {progress.remaining > 0
+                ? ' · ' +
+                  (until === 0
+                    ? 'Today'
+                    : until < 0
+                      ? 'Date passed'
+                      : until === 1
+                        ? '1 day left'
+                        : until + ' days left')
+                : null}
+            </small>
+          ) : null}
           {progress.change !== null ? (
             <small>
               Last {progress.count} training days ·{' '}
-              {progress.change >= 0 ? '+' : '−'}
-              {weight(Math.abs(progress.change))}
+              {progress.change === 0
+                ? 'No change'
+                : (progress.change > 0 ? '+' : '−') +
+                  weight(Math.abs(progress.change))}
             </small>
           ) : null}
           {progress.remaining > 0 ? (
             <small>
               {progress.date
                 ? 'If this pace continues · ' + progress.date
-                : 'No projection yet. Needs a recent upward trend over at least four training days spanning two weeks.'}
+                : 'No projection yet. ' + progress.unavailable}
             </small>
           ) : null}
         </>
@@ -137,12 +160,22 @@ export function LiftGoal({
             Target date (optional)
             <input
               name="due"
+              ref={dueInput}
               type="date"
               max="9999-12-31"
               defaultValue={goal?.due ?? ''}
             />
           </label>
-          <div className="button-row">
+          <div className="goal-actions">
+            <SecondaryButton
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (dueInput.current) dueInput.current.value = ''
+              }}
+            >
+              Clear date
+            </SecondaryButton>
             <SecondaryButton disabled={busy} type="submit">
               Save goal
             </SecondaryButton>
