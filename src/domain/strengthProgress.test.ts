@@ -337,6 +337,16 @@ describe('training insights', () => {
     if (model.status === 'empty') throw Error()
     expect(model.chartMax).toBeGreaterThan(200)
   })
+  it('explains a flat trend without projecting a completion date', () => {
+    const flat = points.map((p) => ({ ...p, estimatedOneRepMax: 215.8 }))
+    expect(projection(flat, 225, '2026-06-25')).toMatchObject({
+      date: null,
+      unavailable: 'Your estimate is unchanged over this period.',
+    })
+    expect(projection(points, 140, '2026-08-25')?.unavailable).toContain(
+      'over two weeks',
+    )
+  })
   it('requires repeated effort signals and respects deloads and machine changes', () => {
     const rows = structuredClone(sessions.slice(0, 3))
     const check = () =>

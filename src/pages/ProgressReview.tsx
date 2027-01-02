@@ -1,3 +1,5 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { settingsRepository } from '@repositories/settingsRepository'
 import { LiftGoal, TrainingReports } from './TrainingInsights'
 import { qualifiesForWorkoutHistory } from '@domain/historyDisplay'
 import { useState, useEffect, useContext } from 'react'
@@ -324,8 +326,18 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<string[]>([])
   const options = listStrengthExerciseOptions(points, metric)
-  const shown = options.filter((o) =>
-    o.exerciseName.toLowerCase().includes(query.toLowerCase().trim()),
+  const [goalsOnly, setGoalsOnly] = useState(false)
+  const goals = useLiveQuery(
+    async () => (await settingsRepository.getSettings())?.strengthGoals ?? [],
+    [],
+  )
+  const targets = new Map(goals?.map((g) => [g.exerciseId, g.targetLb]))
+  const saved = options.filter((o) => targets.has(o.exerciseId)).length
+  const filtering = metric === 'estimated_1rm' && goalsOnly && saved > 0
+  const shown = options.filter(
+    (o) =>
+      (!filtering || targets.has(o.exerciseId)) &&
+      o.exerciseName.toLowerCase().includes(query.toLowerCase().trim()),
   )
   return (
     <>
@@ -361,6 +373,16 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
             </Link>
           </>
         )}
+        {metric === 'estimated_1rm' && saved > 0 ? (
+          <button
+            type="button"
+            className="button button-secondary goal-filter"
+            aria-pressed={filtering}
+            onClick={() => setGoalsOnly(!goalsOnly)}
+          >
+            Saved goals ({saved})
+          </button>
+        ) : null}
         {options.length && !shown.length ? (
           <p>{t('No matching exercises')}</p>
         ) : null}
@@ -381,6 +403,12 @@ function Records({ points }: { points: StrengthGraphPoint[] }) {
               <span>
                 {o.exerciseName}
                 <small>{o.allTimeBest.localDate}</small>
+                {metric === 'estimated_1rm' && targets.has(o.exerciseId) ? (
+                  <small className="goal-tag">
+                    Goal ·{' '}
+                    {formatEstimatedWeight(targets.get(o.exerciseId)!, unit)}
+                  </small>
+                ) : null}
               </span>
               <strong>
                 {metric === 'volume'
