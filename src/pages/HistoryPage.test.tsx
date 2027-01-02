@@ -452,6 +452,14 @@ describe('HistoryPage', () => {
       }),
     )
     expect(screen.getAllByText('Estimated 1RM').length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'Older session' }))
+    expect(screen.getByText(/Session 1 of 2/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Older session' })).toBeDisabled()
+    await user.click(
+      screen.getByRole('button', { name: 'Best session in range' }),
+    )
+    expect(screen.getByText(/Session 2 of 2/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Newer session' })).toBeDisabled()
     expect(screen.getAllByText('120 lb').length).toBeGreaterThan(0)
   })
 
@@ -502,7 +510,7 @@ describe('HistoryPage', () => {
     graph.unmount()
     renderHistory('/history?view=progress')
     await user.click(await screen.findByRole('button', { name: 'Records' }))
-    await user.click(screen.getByRole('button', { name: 'Volume' }))
+    await user.click(await screen.findByRole('button', { name: 'Volume' }))
     await user.type(screen.getByRole('searchbox'), 'Travel')
     await user.click(screen.getByText(/Bench press · Travel/))
     await user.click(await screen.findByRole('link', { name: 'View graph' }))

@@ -1539,6 +1539,12 @@ function StrengthChart({
     )
   }
 
+  const index = model.points.findIndex((p) => p.id === selectedPoint?.id)
+  const last = model.points.length - 1
+  const choose = (point: StrengthGraphPoint) => {
+    onSelect(point)
+    setTooltipId(point.id)
+  }
   const goalY = targetLb
     ? projectChartY(
         100 -
@@ -1576,7 +1582,7 @@ function StrengthChart({
         {model.summary}
       </p>
       <div
-        className="bodyweight-chart"
+        className="bodyweight-chart strength-plot"
         aria-label={
           isVolume ? 'Total volume graph' : 'Estimated 1 Rep Max graph'
         }
@@ -1618,7 +1624,12 @@ function StrengthChart({
               cx={projectChartX(point.x)}
               cy={projectChartY(point.y)}
               key={point.id}
-              r="1.3"
+              className={
+                selectedPoint?.id === point.id
+                  ? 'selected-lift-point'
+                  : undefined
+              }
+              r={selectedPoint?.id === point.id ? '2' : '1.3'}
             />
           ))}
         </svg>
@@ -1638,10 +1649,7 @@ function StrengthChart({
             aria-pressed={selectedPoint?.id === point.id}
             className="bodyweight-point-button"
             key={point.id}
-            onClick={() => {
-              onSelect(point)
-              setTooltipId(point.id)
-            }}
+            onClick={() => choose(point)}
             style={{
               left: `${projectChartX(point.x)}%`,
               top: `${projectChartY(point.y)}%`,
@@ -1672,6 +1680,66 @@ function StrengthChart({
           </span>
         ) : null}
       </div>
+      {last > 0 ? (
+        <div
+          role="group"
+          aria-label="Browse strength sessions"
+          className="lift-navigation"
+        >
+          <SecondaryButton
+            type="button"
+            aria-label="Older session"
+            disabled={index === 0}
+            onClick={() =>
+              choose(model.points[index < 0 ? last - 1 : index - 1])
+            }
+          >
+            Older
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            aria-label="Newer session"
+            disabled={index < 0 || index === last}
+            onClick={() => choose(model.points[index + 1])}
+          >
+            Newer
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            aria-label="Best session in range"
+            disabled={selectedPoint?.id === model.allTimeBest.id}
+            onClick={() => choose(model.allTimeBest)}
+          >
+            Best
+          </SecondaryButton>
+          <SecondaryButton
+            type="button"
+            aria-label="Latest session in range"
+            disabled={index === last}
+            onClick={() => choose(model.latest)}
+          >
+            Latest
+          </SecondaryButton>
+          <small aria-live="polite">
+            {selectedPoint
+              ? 'Session ' +
+                (index + 1) +
+                ' of ' +
+                model.points.length +
+                ' · ' +
+                selectedPoint.localDate +
+                ' · ' +
+                (isVolume
+                  ? formatTotalVolume(selectedPoint.totalVolume, weightUnit)
+                  : formatEstimatedWeight(
+                      selectedPoint.estimatedOneRepMax!,
+                      weightUnit,
+                    ))
+              : model.points.length +
+                ' sessions · Select a point or use the buttons'}
+          </small>
+        </div>
+      ) : null}
       <p className="muted">{model.summary}</p>
       {model.status === 'single' ? (
         <StatusMessage>

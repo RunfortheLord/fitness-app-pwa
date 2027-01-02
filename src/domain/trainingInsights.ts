@@ -140,20 +140,37 @@ export function projection(
   const days = change > 0 ? Math.ceil((remaining * span) / change) : Infinity
   const recent = last.localDate >= addLocalDays(today, -14)
   const projected =
-    change > 0 &&
-    last.estimatedOneRepMax! >= rows[rows.length - 2].estimatedOneRepMax! &&
-    remaining > 0 &&
-    rows.length >= 4 &&
-    span >= 14 &&
-    recent &&
-    days <= 365
-      ? addLocalDays(last.localDate, days)
-      : null
+    days > 0 && days <= 365 ? addLocalDays(last.localDate, days) : null
+  function reason() {
+    if (rows.length < 4)
+      return (
+        'Log estimates on ' +
+        (4 - rows.length) +
+        ' more ' +
+        (rows.length === 3 ? 'day' : 'days') +
+        ' for a trend.'
+      )
+    if (span < 14) return 'Estimates need to span at least two weeks.'
+    if (!recent) return 'Your last estimate is over two weeks old.'
+    if (change === 0) return 'Your estimate is unchanged over this period.'
+    if (
+      change < 0 ||
+      rows[rows.length - 1].estimatedOneRepMax! <
+        rows[rows.length - 2].estimatedOneRepMax!
+    )
+      return 'Your estimate needs to trend upward again.'
+    if (!projected) return 'The current pace puts this goal over a year away.'
+    if (projected < today)
+      return 'Log a new estimate to refresh this projection.'
+    return null
+  }
+  const unavailable = reason()
   return {
+    unavailable,
     change: span ? change : null,
     remaining,
     latest: last.estimatedOneRepMax!,
-    date: projected && projected >= today ? projected : null,
+    date: remaining > 0 && !unavailable ? projected : null,
     count: rows.length,
   }
 }
